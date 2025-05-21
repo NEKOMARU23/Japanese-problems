@@ -11,7 +11,7 @@ public class CameraMover : MonoBehaviour
     {
         if (isMoving)
         {
-            transform.position = Vector3.Lerp(transform.position, Time.deltaTime * moveSpeed);
+            transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * moveSpeed);
 
             //ほぼ目的地に到着したら止める
             if (Vector3.Distance(transform.position, targetPosition) < 0.1f)
