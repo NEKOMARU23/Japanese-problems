@@ -2,20 +2,26 @@ using UnityEngine;
 
 using UnityEngine.UI;
 
+using TMPro;
+
 public class GmeModeUIManager : MonoBehaviour
 {
 
-    public Text gameModeText;                //モード名表示用
+    public TMP_Text GameModeText;                //モード名表示用
+    public GameObject gameModePanel;           //モード選択UIのルート
     public GameObject difficultyPanel;       //難易度選択UI
 
     public string[] gameModes = { "classic", "Endless", "Puzzle" };
     private int currentIndex = 0;
+
+    public DifficultyUIManager difficultyUIManager;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
         UpdateGameModeDisplay();
         difficultyPanel.SetActive(false);
+        gameModePanel.SetActive(true);
     }
 
     public void OnLeftArrowClicked()
@@ -32,7 +38,11 @@ public class GmeModeUIManager : MonoBehaviour
 
     public void OnGameModeClicked()
     {
+        gameModePanel.SetActive(false);
         difficultyPanel.SetActive(true);
+
+        string selectedMode = gameModes[currentIndex];
+        difficultyUIManager.SetGameMode(selectedMode);
     }
 
     public void OnHelpClicked()
@@ -45,6 +55,6 @@ public class GmeModeUIManager : MonoBehaviour
     // Update is called once per frame
     void UpdateGameModeDisplay()
     {
-        gameModeText.text = gameModes[currentIndex];
+        GameModeText.text = gameModes[currentIndex];
     }
 }

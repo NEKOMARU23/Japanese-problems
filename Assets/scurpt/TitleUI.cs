@@ -1,17 +1,16 @@
 using UnityEngine;
 using System.Collections;
+using System.Diagnostics;
 public class TitleUI : MonoBehaviour
 
 {
-    public CameraMover cameraMover;
     public GameObject canvasToHide;
+    public GameObject gameModePanel;
 
     public void OnStartButtonClick()
     {
-        Vector3 gameCameraPosition = new Vector3(-1025, 194, -150);//ゲーム画面のカメラ位置
-        cameraMover.MoveTo(gameCameraPosition);
+        StartCoroutine(HideCanvasAfterDelay(0.2f));
 
-        StartCoroutine( HideCanvasAfterDelay(1.5f));
     }
 
     private IEnumerator HideCanvasAfterDelay(float delay)
@@ -21,6 +20,11 @@ public class TitleUI : MonoBehaviour
         if (canvasToHide != null)
         {
             canvasToHide.SetActive(false);
+        }
+
+        if (gameModePanel != null)
+        {
+            gameModePanel.SetActive(true);
         }
     }
 }
