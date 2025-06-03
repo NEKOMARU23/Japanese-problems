@@ -20,7 +20,7 @@ public class DifficultyUIManager : MonoBehaviour
 
     private string selectedDifficulty = "";
     private string currentlySelectedDifficulty = "";
-    private string currentGameMode = "classic";
+    private string currentGameMode = "";
     private Vector3 targetCamPos;
 
     void Start()
@@ -33,10 +33,10 @@ public class DifficultyUIManager : MonoBehaviour
         questionCountText.text = "<size=28>難易度を選択してください</size>";
     }
 
-    public void SetGameMode(string modeName)
+    public void SetGameMode(string mode)
     {
-        currentGameMode = modeName;
-        Debug.Log("ゲームモード設定：" + currentGameMode);
+        currentGameMode = mode;
+        Debug.Log("ゲームモードが設定されました：" + currentGameMode);
     }
     
     public void OnEasySelected()
@@ -71,9 +71,10 @@ public class DifficultyUIManager : MonoBehaviour
         Debug.Log($"SetInfo called. timeText: {timeText},QuestionCountText:{questionCountText}");
     }
 
-    private void PrepareStart(string difficulty)
+    private void PrepareStart(string difficulty, Vector3 camPos)
     {
         selectedDifficulty = difficulty;
+        targetCamPos = camPos;
         confirmPanel.SetActive(true);
     }
 
@@ -87,7 +88,8 @@ public class DifficultyUIManager : MonoBehaviour
     public void OnCancelStart()
     {
         confirmPanel.SetActive(false);
-        StartCoroutine(StartGameSequence());
+        currentlySelectedDifficulty = "";
+         
     }
 
     private void OnDifficultySelected(string difficulty)
@@ -95,30 +97,51 @@ public class DifficultyUIManager : MonoBehaviour
         //二度目の同じ選択でConfirmに進む
         if (difficulty == currentlySelectedDifficulty)
         {
-            PrepareStart(difficulty);
+            PrepareStart(difficulty, targetCamPos);
         }
         else
         {
             //一回目の選択：情報更新＋説明表示  
             currentlySelectedDifficulty = difficulty;
 
-            switch (difficulty)
+            //ゲームモードごとに難易度設定を分岐
+            switch (currentGameMode)
             {
-                case "Easy":
-                    SetInfo(5, 0);
-                    targetCamPos = easyCamPos;
+                case "文章の精査術":
+                    ApplySettingsForMode(difficulty, 5, 0, 10, 60, 15, 45);
                     break;
-                case "Normal":
-                    SetInfo(10, 60);
-                    targetCamPos = normalCamPos;
+                case "書き順判断":
+                    ApplySettingsForMode(difficulty, 6, 0, 10, 60, 15, 45);
                     break;
-                case "Hard":
-                    SetInfo(15, 40);
-                    targetCamPos = hardCamPos;
+                case "実在漢字問題":
+                    ApplySettingsForMode(difficulty, 7, 0, 10, 60, 15, 45);
+                    break;
+                default:
+                    Debug.LogWarning("未対応のゲームモード:" + currentGameMode);
                     break;
             }
 
             Debug.Log($"難易度「{difficulty}」が選択されました（確認はもう一度クリック）");
+        }
+    }
+
+    //モード別の難易度ごとの設定を一括管理
+    private void ApplySettingsForMode(string difficulty, int easyQ, int easyT, int normalQ, int normalT, int hardQ, int hardT)
+    {
+        switch (difficulty)
+        {
+            case "Easy":
+                SetInfo(easyQ, easyT);
+                targetCamPos = easyCamPos;
+                break;
+            case "Normal":
+                SetInfo(normalQ, normalT);
+                targetCamPos = normalCamPos;
+                break;
+            case "Hard":
+                SetInfo(hardQ, hardT);
+                targetCamPos = hardCamPos;
+                break;
         }
     }
 

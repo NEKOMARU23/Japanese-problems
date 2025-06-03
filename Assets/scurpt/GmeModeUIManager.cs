@@ -11,10 +11,10 @@ public class GmeModeUIManager : MonoBehaviour
     public GameObject gameModePanel;           //モード選択UIのルート
     public GameObject difficultyPanel;       //難易度選択UI
 
-    public string[] gameModes = { "classic", "Endless", "Puzzle" };
-    private int currentIndex = 0;
-
     public DifficultyUIManager difficultyUIManager;
+
+    public string[] gameModes = { "文章の精査術", "書き順判断", "実在漢字問題" };
+    private int currentIndex = 0;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
