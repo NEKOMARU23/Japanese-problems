@@ -92,6 +92,15 @@ public class DifficultyUIManager : MonoBehaviour
          
     }
 
+    public void OnBackButtonPressed()
+    {
+        if (confirmPanel.activeSelf)
+        {
+            confirmPanel.SetActive(false);
+            currentlySelectedDifficulty = "";
+        }
+    }
+
     private void OnDifficultySelected(string difficulty)
     {
         //二度目の同じ選択でConfirmに進む

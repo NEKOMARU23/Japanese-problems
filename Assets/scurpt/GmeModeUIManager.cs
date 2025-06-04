@@ -52,6 +52,15 @@ public class GmeModeUIManager : MonoBehaviour
         //ここにヘルプ画面を出す処理を追加してもよい
     }
 
+    public void OnBackButtonPressed()
+    {
+        if (difficultyPanel.activeSelf)
+        {
+            difficultyPanel.SetActive(false);
+            gameModePanel.SetActive(true);
+        }
+    }
+
     // Update is called once per frame
     void UpdateGameModeDisplay()
     {
