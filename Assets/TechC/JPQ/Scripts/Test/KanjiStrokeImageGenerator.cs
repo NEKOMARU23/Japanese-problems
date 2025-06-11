@@ -61,8 +61,17 @@ IEnumerator GenerateStrokeImages(List<string> strokes)
             lr.SetPositions(points.ToArray());
             lr.startColor = Color.black;
             lr.endColor = Color.black;
-            lr.startWidth = 0.05f;
-            lr.endWidth = 0.05f;
+            lr.useWorldSpace = false;
+            lr.numCornerVertices = 10;
+            lr.numCapVertices = 10;
+            lr.startColor = Color.black;
+            lr.endColor = Color.black;
+            lr.startWidth = 0.07f;
+            lr.endWidth = 0.07f;
+            lr.material = new Material(Shader.Find("UI/Unlit/Transparent"));
+            lr.material.color = Color.black;
+
+
 
 
 
@@ -106,7 +115,7 @@ IEnumerator GenerateStrokeImages(List<string> strokes)
                 Vector2 p2 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
                 Vector2 p3 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
 
-                int segments = 20; // ベジェ曲線の分割数（滑らかさ調整）
+                int segments = 10; // ベジェ曲線の分割数（滑らかさ調整）
 
                 for (int i = 1; i <= segments; i++)
                 {
