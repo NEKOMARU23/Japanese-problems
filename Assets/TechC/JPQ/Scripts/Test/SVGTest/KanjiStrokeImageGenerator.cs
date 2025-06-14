@@ -11,7 +11,7 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
     public LineRenderer lineRendererPrefab;
     public RawImage imagePrefab;
     public Transform imageContainer; // UI上に画像を横に並べる親
-    public string svgPath = "Assets/SVG/u6a23.svg";
+    public string svgPath = "Assets/SVG";
 
     void Start()
     {
