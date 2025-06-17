@@ -7,6 +7,7 @@ using System;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine.Animations;
+using System.Text;
 
 /// <summary>
 /// SVGファイルから漢字のストローク（筆順）を抽出し、LineRendererで描画するクラス
@@ -14,7 +15,7 @@ using UnityEngine.Animations;
 public class KanjiStrokeImageGenerator : MonoBehaviour
 {
     public LineRenderer lineRendererPrefab;   // ストローク描画用のLineRendererプレハブ
-    public string svgPath = "Assets/SVG";     // 読み込むSVGファイルのパス
+    public string svgPath = "/TechC/JPQ/SVG/";     // 読み込むSVGファイルのパス
 
     private Material sharedMaterial;
 
@@ -23,8 +24,9 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
         sharedMaterial = new Material(Shader.Find("UI/Unlit/Transparent"));
         try
         {
+            var path = Application.dataPath + svgPath;
             // SVGからd属性のパス（ストローク）を取得
-            List<string> strokes = LoadStrokes(svgPath);
+            List<string> strokes = LoadStrokes(path);
             Debug.Log($"ストローク数: {strokes.Count}");
 
             // 各ストロークを順に描画
@@ -151,10 +153,62 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
         }
     }
     
+
+    public void GenerateSingleKanji(string kanji, bool correctOrder)
+{
+        var encoder = new UnicodeEncoding(true, false);
+        var bytes = encoder.GetBytes(kanji);
+        Debug.Log($"kanji文字: {kanji}, Unicode: U+{char.ConvertToUtf32(kanji, 0):X4}");
+        Debug.LogFormat("{0:x2}{1:x2}", bytes[0], bytes[1]);
+       // Debug.Log(bytes.Length);
+        // Debug.Log(
+        //  string.Format("{0:x2}", bytes[0]) +
+        // string.Format("{0:x2}", bytes[1]));        
+
+        string svgFullPath = Application.dataPath + $"/TechC/JPQ/SVG/{kanji}.svg";
+        List<string> strokes = LoadStrokes(svgFullPath);
+    List<List<Vector3>> strokePointsList = new List<List<Vector3>>();
+
+    foreach (string stroke in strokes)
+    {
+        strokePointsList.Add(ParseMAndCPath(stroke));
+    }
+
+    if (!correctOrder)
+    {
+        ShuffleList(strokePointsList);
+    }
+
+    // 既存の子オブジェクトを削除
+    foreach (Transform child in transform)
+    {
+        Destroy(child.gameObject);
+    }
+
+    GameObject parent = new GameObject($"{kanji}_Strokes");
+    parent.transform.SetParent(transform, false);
+
+    foreach (var strokePoints in strokePointsList)
+    {
+        var strokeObj = new GameObject("Stroke");
+        strokeObj.transform.SetParent(parent.transform, false);
+
+        var lr = Instantiate(lineRendererPrefab, strokeObj.transform);
+        lr.positionCount = strokePoints.Count;
+        lr.SetPositions(strokePoints.ToArray());
+        lr.useWorldSpace = false;
+        lr.startWidth = lr.endWidth = 0.07f;
+        lr.startColor = lr.endColor = correctOrder ? Color.black : Color.red;
+        lr.material = new Material(Shader.Find("UI/Unlit/Transparent"));
+        lr.material.color = correctOrder ? Color.black : Color.red;
+    }
+}
+
+    
         /// <summary>
-        /// リストをランダムにシャッフルする（Fisher–Yatesアルゴリズム）
-        /// </summary>
-        void ShuffleList<T>(List<T> list)
+    /// リストをランダムにシャッフルする（Fisher–Yatesアルゴリズム）
+    /// </summary>
+    void ShuffleList<T>(List<T> list)
             {
                 System.Random rng = new System.Random();
                 int n = list.Count;
