@@ -6,6 +6,7 @@ using System;
 using System.Text.RegularExpressions;
 using System.Text;
 using TMPro;
+using UnityEngine.UI;
 
 /// <summary>
 /// SVGファイルから漢字のストローク（筆順）を抽出し、LineRendererで描画するクラス
@@ -93,12 +94,14 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
         }
 
         // 正しい書き順で描画（黒）
+        CreateOptionLabel(1, new Vector3(0.5f, -0.5f, 0));
         yield return StartCoroutine(DrawCumulativeStrokes(strokePointsList, "kanji", new Vector3(0, 0, 0), Color.black));
 
-        // 間違った順（ランダム）で描画（赤）
+        // 間違った順（ランダム）で描画（黒）
+        CreateOptionLabel(2, new Vector3(0.5f, -3f, 0));
         List<List<Vector3>> shuffledPoints = new List<List<Vector3>>(strokePointsList);
         ShuffleList(shuffledPoints);
-        yield return StartCoroutine(DrawCumulativeStrokes(shuffledPoints, "wrong_kanji", new Vector3(0, -2.5f, 0), Color.red));
+        yield return StartCoroutine(DrawCumulativeStrokes(shuffledPoints, "wrong_kanji", new Vector3(0, -2.5f, 0), Color.black));
     }
 
     /// <summary>
@@ -107,36 +110,66 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
     IEnumerator DrawCumulativeStrokes(List<List<Vector3>> strokes, string prefix, Vector3 baseOffset, Color color)
     {
         for (int i = 1; i <= strokes.Count; i++)
-    {
-        GameObject parent = new GameObject($"{prefix}_{i}Strokes");
-
-        for (int j = 0; j < i; j++)
         {
-            GameObject strokeObj = new GameObject($"{prefix}Stroke{j + 1}");
-            strokeObj.transform.SetParent(parent.transform, false);
+            GameObject parent = new GameObject($"{prefix}_{i}Strokes");
 
-            var lr = Instantiate(lineRendererPrefab, strokeObj.transform);
-            var points = strokes[j];
+            for (int j = 0; j < i; j++)
+            {
+                GameObject strokeObj = new GameObject($"{prefix}Stroke{j + 1}");
+                strokeObj.transform.SetParent(parent.transform, false);
 
-            lr.positionCount = points.Count;
-            lr.SetPositions(points.ToArray());
-            lr.useWorldSpace = false;
+                var lr = Instantiate(lineRendererPrefab, strokeObj.transform);
+                var points = strokes[j];
 
-            lr.numCornerVertices = 10;
-            lr.numCapVertices = 10;
-            lr.startWidth = lr.endWidth = 0.07f;
-            lr.startColor = lr.endColor = Color.black;
+                lr.positionCount = points.Count;
+                lr.SetPositions(points.ToArray());
+                lr.useWorldSpace = false;
 
-            lr.material = sharedMaterial;
-            lr.material.color = color;
+                lr.numCornerVertices = 10;
+                lr.numCapVertices = 10;
+                lr.startWidth = lr.endWidth = 0.07f;
+                lr.startColor = lr.endColor = Color.black;
+
+                lr.material = sharedMaterial;
+                lr.material.color = color;
+
+            }
+
+            parent.transform.SetParent(transform, false);
+            parent.transform.localPosition = new Vector3(i * 2.0f, baseOffset.y, baseOffset.z); // 位置ずらし
+
+            yield return null; // 次のフレームへ
         }
-
-        parent.transform.SetParent(transform, false);
-        parent.transform.localPosition = new Vector3(i * 2.0f, baseOffset.y, baseOffset.z); // 位置ずらし
-
-        yield return null; // 次のフレームへ
     }
-}
+    /// <summary>
+    /// 選択肢の左に番号ラベル（①、②など）を表示する
+    /// </summary>
+    void CreateOptionLabel(int number, Vector3 position)
+    {
+        GameObject labelObj = new GameObject($"OptionLabel_{number}");
+        labelObj.transform.SetParent(transform, false);
+        labelObj.transform.localPosition = position;
+
+        var text = labelObj.AddComponent<TextMesh>();
+        text.text = GetCircledNumber(number);
+        text.fontSize = 80;
+        text.characterSize = 0.15f;
+        text.color = Color.black;
+        text.anchor = TextAnchor.MiddleLeft;
+    }
+
+    /// <summary>
+    /// 1 → ①、2 → ② などの丸数字を返す（1〜20対応）
+    /// </summary>
+    string GetCircledNumber(int number)
+    {
+        if (number >= 1 && number <= 20)
+        {
+            return ((char)('\u2460' + number - 1)).ToString();
+        }
+        return number.ToString();
+    }
+
 
     /// <summary>
     /// 外部から呼び出して、1つの漢字を描画（正しい順 or ランダム順）
