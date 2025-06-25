@@ -21,6 +21,8 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
 
     private Material sharedMaterial; // 全ストローク共通のマテリアル（透過UI用）
 
+    public float scaleFactor = 3.0f; // ストローク（文字）の大きさ
+
     void Start()
     {
         sharedMaterial = new Material(Shader.Find("UI/Unlit/Transparent")); // マテリアル初期化
@@ -28,8 +30,8 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
         try
         {
             // 起動時の自動読み込みは現在コメントアウト
-             List<string> strokes = LoadSingleKanjiStrokes(kanji);
-             StartCoroutine(GenerateStrokeImages(strokes));
+            List<string> strokes = LoadSingleKanjiStrokes(kanji);
+            StartCoroutine(GenerateStrokeImages(strokes));
         }
         catch (Exception e)
         {
@@ -127,7 +129,7 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
 
                 lr.numCornerVertices = 10;
                 lr.numCapVertices = 10;
-                lr.startWidth = lr.endWidth = 0.07f;
+                lr.startWidth = lr.endWidth = 0.15f;
                 lr.startColor = lr.endColor = Color.black;
 
                 lr.material = sharedMaterial;
@@ -152,7 +154,7 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
 
         var text = labelObj.AddComponent<TextMesh>();
         text.text = GetCircledNumber(number);
-        text.fontSize = 80;
+        text.fontSize = 100;
         text.characterSize = 0.15f;
         text.color = Color.black;
         text.anchor = TextAnchor.MiddleLeft;
@@ -202,60 +204,60 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
     /// SVGのd属性からパス（ベジェ曲線）を解析し、点のリストに変換
     /// </summary>
     List<Vector3> ParseMAndCPath(string d)
+{
+    List<Vector3> points = new List<Vector3>();
+
+    try
     {
-        List<Vector3> points = new List<Vector3>();
+        MatchCollection matches = Regex.Matches(d, @"-?\d+(\.\d+)?");
 
-        try
+        if (matches.Count < 2)
         {
-            MatchCollection matches = Regex.Matches(d, @"-?\d+(\.\d+)?"); // 全数値を抽出
-
-            if (matches.Count < 2)
-            {
-                Debug.LogWarning("座標データが不足しています。");
-                return points;
-            }
-
-            int idx = 0;
-            float startX = float.Parse(matches[idx++].Value);
-            float startY = float.Parse(matches[idx++].Value);
-            Vector2 currentPos = new Vector2(startX, startY);
-
-            points.Add(new Vector3(currentPos.x / 100f, -currentPos.y / 100f, 0)); // 開始点（上下反転）
-
-            while (idx + 5 < matches.Count)
-            {
-                Vector2 p0 = currentPos;
-                Vector2 p1 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
-                Vector2 p2 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
-                Vector2 p3 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
-
-                int segments = 10;
-
-                // ベジェ曲線を10分割して線にする
-                for (int i = 1; i <= segments; i++)
-                {
-                    float t = i / (float)segments;
-                    float mt = 1 - t;
-
-                    Vector2 point =
-                        mt * mt * mt * p0 +
-                        3 * mt * mt * t * p1 +
-                        3 * mt * t * t * p2 +
-                        t * t * t * p3;
-
-                    points.Add(new Vector3(point.x / 100f, -point.y / 100f, 0));
-                }
-
-                currentPos = p3;
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogError("ParseMAndCPath エラー: " + e.Message);
+            Debug.LogWarning("座標データが不足しています。");
+            return points;
         }
 
-        return points;
+        int idx = 0;
+        float startX = float.Parse(matches[idx++].Value);
+        float startY = float.Parse(matches[idx++].Value);
+        Vector2 currentPos = new Vector2(startX, startY);
+
+        points.Add(new Vector3(currentPos.x / 100f * scaleFactor, -currentPos.y / 100f * scaleFactor, 0));
+
+        while (idx + 5 < matches.Count)
+        {
+            Vector2 p0 = currentPos;
+            Vector2 p1 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
+            Vector2 p2 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
+            Vector2 p3 = p0 + new Vector2(float.Parse(matches[idx++].Value), float.Parse(matches[idx++].Value));
+
+            int segments = 10;
+
+            for (int i = 1; i <= segments; i++)
+            {
+                float t = i / (float)segments;
+                float mt = 1 - t;
+
+                Vector2 point =
+                    mt * mt * mt * p0 +
+                    3 * mt * mt * t * p1 +
+                    3 * mt * t * t * p2 +
+                    t * t * t * p3;
+
+                points.Add(new Vector3(point.x / 100f * scaleFactor, -point.y / 100f * scaleFactor, 0));
+            }
+
+            currentPos = p3;
+        }
     }
+    catch (Exception e)
+    {
+        Debug.LogError("ParseMAndCPath エラー: " + e.Message);
+    }
+
+    return points;
+}
+
 
     /// <summary>
     /// リストの順序をランダムに並び替える（Fisher–Yatesアルゴリズム）
@@ -273,28 +275,30 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
             list[n] = value;
         }
     }
+    
+
 
 // =======================
-// 以下は今回省略された未使用コード群（必要に応じて復活可能）
-// =======================
+    // 以下は今回省略された未使用コード群（必要に応じて復活可能）
+    // =======================
 
-/*
-【未使用①】StrokeNumberedRenderer クラス（ストロークに番号を振る補助クラス）
-- 使用されていないが、番号付きのストローク表示を行いたい場合に活用可能
-- DrawStrokesWithNumbers() という表示用メソッドあり
+    /*
+    【未使用①】StrokeNumberedRenderer クラス（ストロークに番号を振る補助クラス）
+    - 使用されていないが、番号付きのストローク表示を行いたい場合に活用可能
+    - DrawStrokesWithNumbers() という表示用メソッドあり
 
-【未使用②】CreateStrokeWithLabel() メソッド（ストロークに TextMeshPro で番号ラベルをつける）
-- GenerateStrokeImages などからは現在呼ばれていない
-- 番号付きUIラベルが必要な場合には活用できる
+    【未使用②】CreateStrokeWithLabel() メソッド（ストロークに TextMeshPro で番号ラベルをつける）
+    - GenerateStrokeImages などからは現在呼ばれていない
+    - 番号付きUIラベルが必要な場合には活用できる
 
-【未使用③】GenerateSingleKanji() 内の LineRenderer 直接生成ブロック
-- 一度 Destroy → すぐ LineRenderer 生成の旧ロジック
-- 現在は GenerateStrokeImages() に統一されており、不要になった
+    【未使用③】GenerateSingleKanji() 内の LineRenderer 直接生成ブロック
+    - 一度 Destroy → すぐ LineRenderer 生成の旧ロジック
+    - 現在は GenerateStrokeImages() に統一されており、不要になった
 
-【未使用④】Start() 内部の呼び出し部分（コメントアウト済）
-- kanji文字を即時描画する処理がコメントアウトされている
-- 動的生成を外部から呼び出す構成にしているため一旦無効化
-*/
+    【未使用④】Start() 内部の呼び出し部分（コメントアウト済）
+    - kanji文字を即時描画する処理がコメントアウトされている
+    - 動的生成を外部から呼び出す構成にしているため一旦無効化
+    */
 
 
 }
