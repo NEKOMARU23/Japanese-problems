@@ -105,13 +105,13 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
         }
 
         // 「正しい順」のストローク描画用ラベル作成（①）
-        CreateOptionLabel(1, new Vector3(0.5f, -0.5f, 0));
+        CreateOptionLabel(1, new Vector3(-1f, 0.5f, 0));
 
         // 正しい順でストロークを累積描画
         yield return StartCoroutine(DrawCumulativeStrokes(strokePointsList, "kanji", new Vector3(0, 0, 0), Color.black));
 
         // 「間違った順」のストローク描画用ラベル作成（②）
-        CreateOptionLabel(2, new Vector3(0.5f, -3f, 0));
+        CreateOptionLabel(2, new Vector3(-1f, -2f, 0));
 
         // ストロークの順序をシャッフルして間違った順を作成
         List<List<Vector3>> shuffledPoints = new List<List<Vector3>>(strokePointsList);
