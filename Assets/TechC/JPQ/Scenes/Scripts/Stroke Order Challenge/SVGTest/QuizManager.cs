@@ -1,58 +1,68 @@
 using UnityEngine;
 using TMPro;
 using System.Collections.Generic;
+using UnityEngine.UI;
 
 public class QuizManager : MonoBehaviour
 {
-    public TMP_Text kanjiText;                         // 問題の漢字を表示するUI
-    public TMP_Text resultText;                        // 正解/不正解を表示するUI
+    public Button nextButton;
+    public TMP_Text kanjiText;
+    public TMP_Text resultText;
+    public TMP_Dropdown answerDropdown;
+    public KanjiStrokeImageGenerator strokeGenerator;
 
-    public TMP_Dropdown answerDropdown;                // ユーザーが選ぶドロップダウン
-    public KanjiStrokeImageGenerator strokeGenerator;  // 漢字のストローク描画
-    private int questionIndex = 1; // 1問目からスタート
-
-    private Question currentQuestion;
+    private List<Question> questions;
+    private int currentIndex = 0;
+    private int selectedAnswer = 0;
 
     void Start()
     {
-        // テスト用の1問を作成
-        currentQuestion = new Question()
+        // 問題リストを作成
+        questions = new List<Question>()
         {
-            kanjiName = "様",
-            isCorrectOrder = true  // 「正しい順」＝①が正解
+            new Question { kanjiName = "悪", isCorrectOrder = false },
+            new Question { kanjiName = "様", isCorrectOrder = true },
         };
 
-        ShowQuestion(currentQuestion);
+        answerDropdown.onValueChanged.AddListener(i => selectedAnswer = i);
+        nextButton.onClick.AddListener(OnNextClicked);
+
+        ShowQuestion(questions[currentIndex]);
     }
 
-   void ShowQuestion(Question q)
-{
-    // 現在の問題番号に基づくヘッダー表示（例：問1：様の正しい書き順を選択してください。）
-    kanjiText.text = $"問{questionIndex}：{q.kanjiName}の正しい書き順を選択してください。";
-
-    // 漢字ストロークの描画（正しい順 / ランダム順 の両方を表示）
-    strokeGenerator.GenerateSingleKanji(q.kanjiName, true);  // 正解の順序
-    strokeGenerator.GenerateSingleKanji(q.kanjiName, false); // 間違いの順序
-
-    // ドロップダウンの初期化（①②の選択肢を設定）
-    answerDropdown.ClearOptions();
-    answerDropdown.AddOptions(new List<string> { "①", "②" });
-
-    // リスナーの再登録（重複しないよう一度全て削除してから追加）
-    answerDropdown.onValueChanged.RemoveAllListeners();
-    answerDropdown.onValueChanged.AddListener(OnDropdownChanged);
-
-    // 結果のテキストは空に初期化
-    resultText.text = "";
-}
-
-
-    void OnDropdownChanged(int selectedIndex)
+    void ShowQuestion(Question q)
     {
-        // 正しい順が①で、間違った順が②と仮定
-        bool userSelectedCorrect = (selectedIndex == 0); // ①ならtrue
-        bool isCorrect = (userSelectedCorrect == currentQuestion.isCorrectOrder);
+        kanjiText.text = $"問{currentIndex + 1}：{q.kanjiName}の正しい書き順を選択してください。";
+
+        strokeGenerator.GenerateSingleKanji(q.kanjiName, true);   // 正解の順序
+        strokeGenerator.GenerateSingleKanji(q.kanjiName, false);  // 間違いの順序
+
+        answerDropdown.ClearOptions();
+        answerDropdown.AddOptions(new List<string> { "①", "②" });
+        answerDropdown.value = 0;
+        selectedAnswer = 0;
+
+        resultText.text = "";
+    }
+
+    void OnNextClicked()
+    {
+        var currentQuestion = questions[currentIndex];
+        bool isCorrect = (selectedAnswer == 0) == currentQuestion.isCorrectOrder;
 
         resultText.text = isCorrect ? "正解！" : "不正解．．．";
+
+        currentIndex++;
+
+        if (currentIndex < questions.Count)
+        {
+            ShowQuestion(questions[currentIndex]);
+        }
+        else
+        {
+            kanjiText.text = "すべての問題が終了しました！";
+            answerDropdown.gameObject.SetActive(false);
+            nextButton.gameObject.SetActive(false);
+        }
     }
 }
