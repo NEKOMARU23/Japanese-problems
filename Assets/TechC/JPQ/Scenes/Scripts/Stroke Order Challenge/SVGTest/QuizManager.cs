@@ -2,9 +2,17 @@ using UnityEngine;
 using TMPro;
 using System.Collections.Generic;
 using UnityEngine.UI;
+using System;
+
 
 public class QuizManager : MonoBehaviour
 {
+        [System.Serializable]
+    public class Question
+    {
+        public string kanjiName;
+        public bool correctOrderIsFirst = true; // trueなら①が正解、falseなら②が正解
+    }
     public Button nextButton;
     public TMP_Text kanjiText;
     public TMP_Text resultText;
@@ -17,17 +25,31 @@ public class QuizManager : MonoBehaviour
 
     void Start()
     {
-        // 問題リストを作成
-        questions = new List<Question>()
-        {
-            new Question { kanjiName = "悪", isCorrectOrder = false },
-            new Question { kanjiName = "様", isCorrectOrder = true },
-        };
+        //Resources フォルダ内の"japanese_kanji_full.txt"を読み込む
+        TextAsset textAsset = Resources.Load<TextAsset>("kyouiku_kanji_grade1to6");
+        questions = LoadQuestionsFromText(textAsset);
 
         answerDropdown.onValueChanged.AddListener(i => selectedAnswer = i);
         nextButton.onClick.AddListener(OnNextClicked);
 
         ShowQuestion(questions[currentIndex]);
+    }
+    public List<Question> LoadQuestionsFromText(TextAsset textFile)
+    {
+        List<Question> questions = new List<Question>();
+
+        //改行で分割(WindowsでもMacでも対応)
+        string[] lines = textFile.text.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (string line in lines)
+        {
+            string kanji = line.Trim();
+            if (!string.IsNullOrEmpty(kanji))
+            {
+                questions.Add(new Question { kanjiName = kanji });
+            }
+        }
+        return questions;
     }
 
     void ShowQuestion(Question q)
@@ -48,7 +70,7 @@ public class QuizManager : MonoBehaviour
     void OnNextClicked()
     {
         var currentQuestion = questions[currentIndex];
-        bool isCorrect = (selectedAnswer == 0) == currentQuestion.isCorrectOrder;
+        bool isCorrect = (selectedAnswer == 0) == currentQuestion.correctOrderIsFirst;
 
         resultText.text = isCorrect ? "正解！" : "不正解．．．";
 
