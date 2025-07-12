@@ -10,9 +10,16 @@ public class QuizManager : MonoBehaviour
     public class Question
     {
         public string kanjiName;
-        public int correctAnswerIndex; // 0〜2のどれが正解か（①②③）
+        public int correctAnswerIndex = -1;      // 0〜2のどれが正解か（①②③）
+        public int userSelectedAnswerIndex = -1; // -1 なら未回答
+
+        // ストロークを保持（キャッシュ）
+        public List<List<Vector3>> correctStrokes = null;
+        public List<List<Vector3>> wrongStrokes1 = null;
+        public List<List<Vector3>> wrongStrokes2 = null;
     }
 
+    public Button backButton;
     public Button nextButton;
     public TMP_Text kanjiText;
     public TMP_Text resultText;
@@ -33,10 +40,17 @@ public class QuizManager : MonoBehaviour
         ShuffleList(questions);
         questions = questions.GetRange(0, Mathf.Min(5, questions.Count));
 
-        answerDropdown.onValueChanged.AddListener(i => selectedAnswer = i);
+        answerDropdown.onValueChanged.AddListener(i =>
+        {
+            selectedAnswer = i;
+            questions[currentIndex].userSelectedAnswerIndex = i; // 選択を保存
+        });
+
         nextButton.onClick.AddListener(OnNextClicked);
+        backButton.onClick.AddListener(OnBackClicked);
 
         ShowQuestion(questions[currentIndex]);
+        UpdateBackButtonState();
     }
 
     public List<Question> LoadQuestionsFromText(TextAsset textFile)
@@ -57,67 +71,62 @@ public class QuizManager : MonoBehaviour
     }
 
     void ShowQuestion(Question q)
-{
-    kanjiText.text = $"問{currentIndex + 1}：{q.kanjiName}の正しい書き順を選んでください。";
-
-    // 正解位置をランダムで決定（0〜2）
-    q.correctAnswerIndex = UnityEngine.Random.Range(0, 3);
-
-    // SVGストロークリスト取得
-    List<string> strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
-
-    // 正しい順序のパターンを取得
-    List<List<Vector3>> correct = strokeGenerator.GenerateStrokePoints(strokes, true);
-
-    // 間違った順の候補を2つ作成（シャッフル）
-    List<List<Vector3>> wrong1 = strokeGenerator.GenerateStrokePoints(strokes, false);
-    List<List<Vector3>> wrong2 = strokeGenerator.GenerateStrokePoints(strokes, false);
-
-    // 全候補をリストに（サイズ3）
-    List<List<List<Vector3>>> options = new List<List<List<Vector3>>> { null, null, null };
-
-    // ランダムな位置に正解を入れる
-    options[q.correctAnswerIndex] = correct;
-
-    // 残り2つのインデックスに不正解を入れる
-    int wrongIndex = 0;
-    for (int i = 0; i < 3; i++)
     {
-        if (i == q.correctAnswerIndex) continue;
-        options[i] = (wrongIndex == 0) ? wrong1 : wrong2;
-        wrongIndex++;
+        kanjiText.text = $"問{currentIndex + 1}：{q.kanjiName}の正しい書き順を選んでください。";
+
+        // 初回のみストローク生成＆正解位置を決定
+        if (q.correctStrokes == null)
+        {
+            List<string> strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
+            q.correctStrokes = strokeGenerator.GenerateStrokePoints(strokes, true);
+            q.wrongStrokes1 = strokeGenerator.GenerateStrokePoints(strokes, false);
+            q.wrongStrokes2 = strokeGenerator.GenerateStrokePoints(strokes, false);
+            q.correctAnswerIndex = UnityEngine.Random.Range(0, 3);
+        }
+
+        // 選択肢を配置
+        List<List<List<Vector3>>> options = new List<List<List<Vector3>>> { null, null, null };
+        options[q.correctAnswerIndex] = q.correctStrokes;
+
+        int wrongIndex = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == q.correctAnswerIndex) continue;
+            options[i] = (wrongIndex == 0) ? q.wrongStrokes1 : q.wrongStrokes2;
+            wrongIndex++;
+        }
+
+        // 既存の描画を削除
+        foreach (Transform child in strokeGenerator.transform)
+        {
+            Destroy(child.gameObject);
+        }
+
+        // 選択肢の描画（①②③）
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 offset = new Vector3(0, -3.0f * i, 0);
+            strokeGenerator.CreateOptionLabel(i + 1, new Vector3(-1f, offset.y + 0.5f, 0));
+            strokeGenerator.StartCoroutine(
+                strokeGenerator.DrawCumulativeStrokes(options[i], $"Option{i + 1}", offset, Color.black)
+            );
+        }
+
+        // 選択肢UIの初期化・復元
+        answerDropdown.ClearOptions();
+        answerDropdown.AddOptions(new List<string> { "①", "②", "③" });
+
+        selectedAnswer = (q.userSelectedAnswerIndex >= 0) ? q.userSelectedAnswerIndex : 0;
+        answerDropdown.value = selectedAnswer;
+
+        resultText.text = "";
+        UpdateBackButtonState();
     }
-
-    // 既存の描画を消去
-    foreach (Transform child in strokeGenerator.transform)
-    {
-        Destroy(child.gameObject);
-    }
-
-    // 各選択肢を描画（①②③）
-    for (int i = 0; i < 3; i++)
-    {
-        Vector3 offset = new Vector3(0, -3.0f * i, 0);
-        strokeGenerator.CreateOptionLabel(i + 1, new Vector3(-1f, offset.y + 0.5f, 0));
-        strokeGenerator.StartCoroutine(
-            strokeGenerator.DrawCumulativeStrokes(options[i], $"Option{i + 1}", offset, Color.black)
-        );
-    }
-
-    // 選択肢UIを初期化
-    answerDropdown.ClearOptions();
-    answerDropdown.AddOptions(new List<string> { "①", "②", "③" });
-    answerDropdown.value = 0;
-    selectedAnswer = 0;
-
-    resultText.text = "";
-}
 
     void OnNextClicked()
     {
         var currentQuestion = questions[currentIndex];
         bool isCorrect = (selectedAnswer == currentQuestion.correctAnswerIndex);
-
         resultText.text = isCorrect ? "正解！" : "不正解．．．";
 
         currentIndex++;
@@ -131,14 +140,29 @@ public class QuizManager : MonoBehaviour
             kanjiText.text = "すべての問題が終了しました！";
             answerDropdown.gameObject.SetActive(false);
             nextButton.gameObject.SetActive(false);
+            backButton.gameObject.SetActive(false);
         }
+    }
+
+    void OnBackClicked()
+    {
+        if (currentIndex > 0)
+        {
+            currentIndex--;
+            ShowQuestion(questions[currentIndex]);
+            resultText.text = "";
+        }
+    }
+
+    void UpdateBackButtonState()
+    {
+        backButton.interactable = (currentIndex > 0);
     }
 
     void ShuffleList<T>(List<T> list)
     {
         System.Random rng = new System.Random();
         int n = list.Count;
-
         while (n > 1)
         {
             n--;
