@@ -2,5 +2,6 @@
 public class Question
 {
     public string kanjiName;
-    public bool isCorrectOrder; // 正しい順が①なら true、間違いが①なら false
+    public int correctAnswerIndex; // 0〜2で①〜③を示す
 }
+
