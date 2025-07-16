@@ -3,6 +3,7 @@ using TMPro;
 using System.Collections.Generic;
 using UnityEngine.UI;
 using System;
+using System.Collections;
 
 public class QuizManager : MonoBehaviour
 {
@@ -10,14 +11,18 @@ public class QuizManager : MonoBehaviour
     public class Question
     {
         public string kanjiName;
-        public int correctAnswerIndex = -1;      // 0〜2のどれが正解か（①②③）
-        public int userSelectedAnswerIndex = -1; // -1 なら未回答
-
-        // ストロークを保持（キャッシュ）
-        public List<List<Vector3>> correctStrokes = null;
-        public List<List<Vector3>> wrongStrokes1 = null;
-        public List<List<Vector3>> wrongStrokes2 = null;
+        public int correctAnswerIndex = -1;
+        public int userSelectedAnswerIndex = -1;
+        public bool isAnswered = false;
+        public List<List<List<Vector3>>> options = new List<List<List<Vector3>>>();
     }
+
+    public GameObject confirmPanel;
+    public TMP_Text confirmText;
+    public Button yesButton;
+    public Button noButton;
+
+    public GameObject backgroundUIRoot; // まとめて非表示にする背景UIの親オブジェクト（テキスト、ボタン、ストロークなどすべて入れる）
 
     public Button backButton;
     public Button nextButton;
@@ -28,29 +33,30 @@ public class QuizManager : MonoBehaviour
 
     private List<Question> questions;
     private int currentIndex = 0;
-    private int selectedAnswer = 0;
+    private int selectedAnswer = -1;
 
     void Start()
     {
-        // Resources フォルダ内の non_kyouiku_joyo_kanji.txt を読み込む
         TextAsset textAsset = Resources.Load<TextAsset>("non_kyouiku_joyo_kanji");
         questions = LoadQuestionsFromText(textAsset);
 
-        // ランダムに5問だけ選ぶ
         ShuffleList(questions);
         questions = questions.GetRange(0, Mathf.Min(5, questions.Count));
 
-        answerDropdown.onValueChanged.AddListener(i =>
-        {
-            selectedAnswer = i;
-            questions[currentIndex].userSelectedAnswerIndex = i; // 選択を保存
-        });
-
+        answerDropdown.onValueChanged.AddListener(OnAnswerSelected);
         nextButton.onClick.AddListener(OnNextClicked);
         backButton.onClick.AddListener(OnBackClicked);
+        yesButton.onClick.AddListener(OnConfirmYes);
+        noButton.onClick.AddListener(OnConfirmNo);
+        confirmPanel.SetActive(false);
 
+        StartCoroutine(DelayedShowQuestion());
+    }
+
+    IEnumerator DelayedShowQuestion()
+    {
+        yield return null; // UI初期化待ち＆描画コルーチンの安定化用
         ShowQuestion(questions[currentIndex]);
-        UpdateBackButtonState();
     }
 
     public List<Question> LoadQuestionsFromText(TextAsset textFile)
@@ -74,53 +80,76 @@ public class QuizManager : MonoBehaviour
     {
         kanjiText.text = $"問{currentIndex + 1}：{q.kanjiName}の正しい書き順を選んでください。";
 
-        // 初回のみストローク生成＆正解位置を決定
-        if (q.correctStrokes == null)
+        if (q.options.Count == 0)
         {
-            List<string> strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
-            q.correctStrokes = strokeGenerator.GenerateStrokePoints(strokes, true);
-            q.wrongStrokes1 = strokeGenerator.GenerateStrokePoints(strokes, false);
-            q.wrongStrokes2 = strokeGenerator.GenerateStrokePoints(strokes, false);
             q.correctAnswerIndex = UnityEngine.Random.Range(0, 3);
+
+            List<string> strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
+            List<List<Vector3>> correct = strokeGenerator.GenerateStrokePoints(strokes, true);
+            List<List<Vector3>> wrong1 = strokeGenerator.GenerateStrokePoints(strokes, false);
+            List<List<Vector3>> wrong2 = strokeGenerator.GenerateStrokePoints(strokes, false);
+
+            q.options = new List<List<List<Vector3>>> { null, null, null };
+            q.options[q.correctAnswerIndex] = correct;
+
+            int wrongIndex = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                if (i == q.correctAnswerIndex) continue;
+                q.options[i] = (wrongIndex == 0) ? wrong1 : wrong2;
+                wrongIndex++;
+            }
         }
 
-        // 選択肢を配置
-        List<List<List<Vector3>>> options = new List<List<List<Vector3>>> { null, null, null };
-        options[q.correctAnswerIndex] = q.correctStrokes;
-
-        int wrongIndex = 0;
-        for (int i = 0; i < 3; i++)
-        {
-            if (i == q.correctAnswerIndex) continue;
-            options[i] = (wrongIndex == 0) ? q.wrongStrokes1 : q.wrongStrokes2;
-            wrongIndex++;
-        }
-
-        // 既存の描画を削除
+        // ストローク描画を全部クリア
         foreach (Transform child in strokeGenerator.transform)
         {
             Destroy(child.gameObject);
         }
 
-        // 選択肢の描画（①②③）
+        // 選択肢ごとに描画
         for (int i = 0; i < 3; i++)
         {
             Vector3 offset = new Vector3(0, -3.0f * i, 0);
             strokeGenerator.CreateOptionLabel(i + 1, new Vector3(-1f, offset.y + 0.5f, 0));
             strokeGenerator.StartCoroutine(
-                strokeGenerator.DrawCumulativeStrokes(options[i], $"Option{i + 1}", offset, Color.black)
+                strokeGenerator.DrawCumulativeStrokes(q.options[i], $"Option{i + 1}", offset, Color.black)
             );
         }
 
-        // 選択肢UIの初期化・復元
         answerDropdown.ClearOptions();
         answerDropdown.AddOptions(new List<string> { "①", "②", "③" });
 
-        selectedAnswer = (q.userSelectedAnswerIndex >= 0) ? q.userSelectedAnswerIndex : 0;
-        answerDropdown.value = selectedAnswer;
+        if (q.userSelectedAnswerIndex >= 0)
+        {
+            selectedAnswer = q.userSelectedAnswerIndex;
+            answerDropdown.value = selectedAnswer;
+            nextButton.interactable = true;
+        }
+        else
+        {
+            selectedAnswer = 0;
+            answerDropdown.value = 0;
+            nextButton.interactable = false;  // まだドロップダウン開かれていないなら無効にする等制御可
+        }
 
         resultText.text = "";
         UpdateBackButtonState();
+    }
+
+    void OnAnswerSelected(int index)
+    {
+        selectedAnswer = index;
+        questions[currentIndex].userSelectedAnswerIndex = selectedAnswer;
+        questions[currentIndex].isAnswered = true;
+
+        nextButton.interactable = true; // 選択時は必ず有効化
+    }
+
+    public void OnDropdownOpened()
+    {
+        // ドロップダウン開いたら次ボタン有効化
+        nextButton.interactable = true;
     }
 
     void OnNextClicked()
@@ -137,10 +166,15 @@ public class QuizManager : MonoBehaviour
         }
         else
         {
-            kanjiText.text = "すべての問題が終了しました！";
-            answerDropdown.gameObject.SetActive(false);
-            nextButton.gameObject.SetActive(false);
-            backButton.gameObject.SetActive(false);
+            // 確認パネルを表示
+            confirmText.text = "これでテストを終了してよろしいですか？";
+            confirmPanel.SetActive(true);
+
+            // 背景UIを全部非表示にする（テキスト、ボタン、ストロークなど）
+            backgroundUIRoot.SetActive(false);
+
+            // 結果テキストもクリア
+            resultText.text = "";
         }
     }
 
@@ -150,7 +184,6 @@ public class QuizManager : MonoBehaviour
         {
             currentIndex--;
             ShowQuestion(questions[currentIndex]);
-            resultText.text = "";
         }
     }
 
@@ -171,5 +204,20 @@ public class QuizManager : MonoBehaviour
             list[k] = list[n];
             list[n] = value;
         }
+    }
+
+    void OnConfirmYes()
+    {
+        // 結果シーンなどへ遷移
+        UnityEngine.SceneManagement.SceneManager.LoadScene("ResultScene");
+    }
+
+    void OnConfirmNo()
+    {
+        confirmPanel.SetActive(false);
+        backgroundUIRoot.SetActive(true);
+
+        currentIndex = questions.Count - 1; // 5問目に戻る
+        StartCoroutine(DelayedShowQuestion());
     }
 }
