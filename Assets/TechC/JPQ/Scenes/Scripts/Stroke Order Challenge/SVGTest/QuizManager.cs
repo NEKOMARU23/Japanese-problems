@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine.UI;
 using System;
 using System.Collections;
-
+using UnityEngine.SceneManagement;
 public class QuizManager : MonoBehaviour
 {
     [System.Serializable]
@@ -15,6 +15,7 @@ public class QuizManager : MonoBehaviour
         public int userSelectedAnswerIndex = -1;
         public bool isAnswered = false;
         public List<List<List<Vector3>>> options = new List<List<List<Vector3>>>();
+
     }
 
     public GameObject confirmPanel;
@@ -51,6 +52,10 @@ public class QuizManager : MonoBehaviour
         confirmPanel.SetActive(false);
 
         StartCoroutine(DelayedShowQuestion());
+    }
+    public void LoadResultScene()
+    {
+        SceneManager.LoadScene("Scoring Screen");
     }
 
     IEnumerator DelayedShowQuestion()
@@ -209,7 +214,7 @@ public class QuizManager : MonoBehaviour
     void OnConfirmYes()
     {
         // 結果シーンなどへ遷移
-        UnityEngine.SceneManagement.SceneManager.LoadScene("ResultScene");
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Result Scene");
     }
 
     void OnConfirmNo()
