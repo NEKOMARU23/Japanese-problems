@@ -756,8 +756,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c7d658d3c975b7e48a8130e53c500f44, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  canvasToHide: {fileID: 0}
-  gameModePanel: {fileID: 0}
+  canvasToHide: {fileID: 2005882961}
+  gameModePanel: {fileID: 1596400214}
 --- !u!4 &378919716
 Transform:
   m_ObjectHideFlags: 0

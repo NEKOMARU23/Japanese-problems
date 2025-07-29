@@ -2,9 +2,9 @@ using UnityEngine;
 using TMPro;
 using System.Collections.Generic;
 using UnityEngine.UI;
-using System;
 using System.Collections;
 using UnityEngine.SceneManagement;
+
 public class QuizManager : MonoBehaviour
 {
     [System.Serializable]
@@ -15,7 +15,20 @@ public class QuizManager : MonoBehaviour
         public int userSelectedAnswerIndex = -1;
         public bool isAnswered = false;
         public List<List<List<Vector3>>> options = new List<List<List<Vector3>>>();
+    }
 
+    [System.Serializable]
+    public class QuestionResult
+    {
+        public string kanjiName;
+        public bool isCorrect;
+        public int score;
+    }
+
+    [System.Serializable]
+    public class ResultWrapper
+    {
+        public List<QuestionResult> results;
     }
 
     public GameObject confirmPanel;
@@ -23,7 +36,7 @@ public class QuizManager : MonoBehaviour
     public Button yesButton;
     public Button noButton;
 
-    public GameObject backgroundUIRoot; // まとめて非表示にする背景UIの親オブジェクト（テキスト、ボタン、ストロークなどすべて入れる）
+    public GameObject backgroundUIRoot; // 問題表示用UIの親（テキスト・ボタン・ストロークなど）
 
     public Button backButton;
     public Button nextButton;
@@ -53,21 +66,17 @@ public class QuizManager : MonoBehaviour
 
         StartCoroutine(DelayedShowQuestion());
     }
-    public void LoadResultScene()
-    {
-        SceneManager.LoadScene("Scoring Screen");
-    }
 
     IEnumerator DelayedShowQuestion()
     {
-        yield return null; // UI初期化待ち＆描画コルーチンの安定化用
+        yield return null; // UI初期化待ち＆描画安定用
         ShowQuestion(questions[currentIndex]);
     }
 
     public List<Question> LoadQuestionsFromText(TextAsset textFile)
     {
         List<Question> questions = new List<Question>();
-        string[] lines = textFile.text.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        string[] lines = textFile.text.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries);
 
         foreach (string line in lines)
         {
@@ -77,7 +86,6 @@ public class QuizManager : MonoBehaviour
                 questions.Add(new Question { kanjiName = kanji });
             }
         }
-
         return questions;
     }
 
@@ -87,7 +95,7 @@ public class QuizManager : MonoBehaviour
 
         if (q.options.Count == 0)
         {
-            q.correctAnswerIndex = UnityEngine.Random.Range(0, 3);
+            q.correctAnswerIndex = Random.Range(0, 3);
 
             List<string> strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
             List<List<Vector3>> correct = strokeGenerator.GenerateStrokePoints(strokes, true);
@@ -106,13 +114,13 @@ public class QuizManager : MonoBehaviour
             }
         }
 
-        // ストローク描画を全部クリア
+        // ストローク描画クリア
         foreach (Transform child in strokeGenerator.transform)
         {
             Destroy(child.gameObject);
         }
 
-        // 選択肢ごとに描画
+        // 選択肢描画
         for (int i = 0; i < 3; i++)
         {
             Vector3 offset = new Vector3(0, -3.0f * i, 0);
@@ -135,11 +143,14 @@ public class QuizManager : MonoBehaviour
         {
             selectedAnswer = 0;
             answerDropdown.value = 0;
-            nextButton.interactable = false;  // まだドロップダウン開かれていないなら無効にする等制御可
+            nextButton.interactable = false; // ドロップダウン開かれるまで無効化など
         }
 
         resultText.text = "";
         UpdateBackButtonState();
+
+        backgroundUIRoot.SetActive(true);
+        confirmPanel.SetActive(false);
     }
 
     void OnAnswerSelected(int index)
@@ -148,12 +159,11 @@ public class QuizManager : MonoBehaviour
         questions[currentIndex].userSelectedAnswerIndex = selectedAnswer;
         questions[currentIndex].isAnswered = true;
 
-        nextButton.interactable = true; // 選択時は必ず有効化
+        nextButton.interactable = true;
     }
 
     public void OnDropdownOpened()
     {
-        // ドロップダウン開いたら次ボタン有効化
         nextButton.interactable = true;
     }
 
@@ -171,14 +181,9 @@ public class QuizManager : MonoBehaviour
         }
         else
         {
-            // 確認パネルを表示
             confirmText.text = "これでテストを終了してよろしいですか？";
             confirmPanel.SetActive(true);
-
-            // 背景UIを全部非表示にする（テキスト、ボタン、ストロークなど）
             backgroundUIRoot.SetActive(false);
-
-            // 結果テキストもクリア
             resultText.text = "";
         }
     }
@@ -213,8 +218,8 @@ public class QuizManager : MonoBehaviour
 
     void OnConfirmYes()
     {
-        // 結果シーンなどへ遷移
-        UnityEngine.SceneManagement.SceneManager.LoadScene("Result Scene");
+        SaveResults();
+        SceneManager.LoadScene("Scoring Screen");
     }
 
     void OnConfirmNo()
@@ -222,7 +227,27 @@ public class QuizManager : MonoBehaviour
         confirmPanel.SetActive(false);
         backgroundUIRoot.SetActive(true);
 
-        currentIndex = questions.Count - 1; // 5問目に戻る
+        currentIndex = questions.Count - 1;
         StartCoroutine(DelayedShowQuestion());
+    }
+
+    void SaveResults()
+    {
+        var results = new List<QuestionResult>();
+        foreach (var q in questions)
+        {
+            bool correct = (q.userSelectedAnswerIndex == q.correctAnswerIndex);
+            int score = correct ? 10 : 0; // 例: 正解10点
+            results.Add(new QuestionResult()
+            {
+                kanjiName = q.kanjiName,
+                isCorrect = correct,
+                score = score,
+            });
+        }
+        var wrapper = new ResultWrapper() { results = results };
+        string json = JsonUtility.ToJson(wrapper);
+        PlayerPrefs.SetString("QuizResults", json);
+        PlayerPrefs.Save();
     }
 }
