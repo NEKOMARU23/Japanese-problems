@@ -9,42 +9,62 @@ using UnityEngine.UI;
 
 public class KanjiStrokeImageGenerator : MonoBehaviour
 {
+    // SVGファイルが入っているフォルダのパス
     private const string svgPath = "/TechC/JPQ/SVG/";
+
+    // テスト用の漢字（"様"）
     public string kanji = "様";
+
+    // LineRendererのプレハブ（ストローク描画に使う）
     public LineRenderer lineRendererPrefab;
+
+    // 共有するマテリアル（描画に必要）
     private Material sharedMaterial;
+
+    // 漢字全体をどのくらい拡大縮小するか
     public float scaleFactor = 3.0f;
 
     void Start()
     {
+        // 最初に一度だけ、LineRenderer用のマテリアルを作成して保持しておく
         sharedMaterial = new Material(Shader.Find("UI/Unlit/Transparent"));
     }
 
+    // 1つの漢字に対応するSVGファイルのパスを作成する
     private string MakeSingleKanjiStrokePath(string kanji)
     {
+        // 漢字をUnicodeに変換して16進文字列にする
         var code = $"{char.ConvertToUtf32(kanji, 0):X4}";
         Debug.Log($"kanji文字: {kanji}, Unicode: U+{code}");
+
+        // ファイル名は "0xxxx.svg" という形式
         return $"{Application.dataPath + svgPath}0{code.ToLower()}.svg";
     }
 
+    // 漢字のストローク情報を読み込む（SVGファイルから）
     public List<string> LoadSingleKanjiStrokes(string kanji)
     {
         var path = MakeSingleKanjiStrokePath(kanji);
         return LoadStrokeSVG(path);
     }
 
+    // SVGファイルを読み込み、ストローク情報（パスの"d"属性）を取得する
     List<string> LoadStrokeSVG(string path)
     {
         Debug.Log(path);
         List<string> strokePaths = new List<string>();
         XmlDocument doc = new XmlDocument();
-        doc.Load(path);
+        doc.Load(path); // XMLとして読み込む
+
+        // <path> タグをすべて取得
         XmlNodeList paths = doc.GetElementsByTagName("path");
 
         foreach (XmlNode node in paths)
         {
-            var dAttr = node.Attributes["d"];
-            var idAttr = node.Attributes["id"];
+            var dAttr = node.Attributes["d"];   // ストロークの座標情報
+            var idAttr = node.Attributes["id"]; // id属性
+
+            // idが "-s" を含む（ストロークを表す）ものだけ取り出す
             if (dAttr != null && idAttr != null && idAttr.Value.Contains("-s"))
                 strokePaths.Add(dAttr.Value);
         }
@@ -52,65 +72,78 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
         return strokePaths;
     }
 
-    // 正しい/間違った順でストロークを解析し座標リストを返す
-public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool correctOrder)
-{
-    List<string> strokeCopy = new List<string>(strokes);
-    if (!correctOrder) ShuffleList(strokeCopy);
-
-    List<List<Vector3>> strokePointsList = new List<List<Vector3>>();
-    foreach (string d in strokeCopy)
+    // 正しい／間違った順でストロークの点リストを返す
+    public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool correctOrder)
     {
-        strokePointsList.Add(ParsePath(d));
+        List<string> strokeCopy = new List<string>(strokes);
+
+        // 間違った順ならランダムに並べ替える
+        if (!correctOrder) ShuffleList(strokeCopy);
+
+        // ストロークごとにパースして座標リストに変換
+        List<List<Vector3>> strokePointsList = new List<List<Vector3>>();
+        foreach (string d in strokeCopy)
+        {
+            strokePointsList.Add(ParsePath(d));
+        }
+        return strokePointsList;
     }
-    return strokePointsList;
-}
 
-
+    // （テスト用）正しい・間違ったストロークを両方描画する
     IEnumerator GenerateStrokeImages(List<string> strokes)
     {
         List<List<Vector3>> strokePointsList = new List<List<Vector3>>();
         foreach (string stroke in strokes)
             strokePointsList.Add(ParsePath(stroke));
 
+        // ① 正しい書き順
         CreateOptionLabel(1, new Vector3(-1f, 0.5f, 0));
         yield return StartCoroutine(DrawCumulativeStrokes(strokePointsList, "kanji", new Vector3(0, 0, 0), Color.black));
 
+        // ② ランダム順（間違った書き順）
         CreateOptionLabel(2, new Vector3(-1f, -2f, 0));
         List<List<Vector3>> shuffledPoints = new List<List<Vector3>>(strokePointsList);
         ShuffleList(shuffledPoints);
         yield return StartCoroutine(DrawCumulativeStrokes(shuffledPoints, "wrong_kanji", new Vector3(0, -2.5f, 0), Color.black));
     }
 
-        public IEnumerator DrawCumulativeStrokes(List<List<Vector3>> strokes, string prefix, Vector3 baseOffset, Color color)    {
+    // 複数のストロークを順に描画していく（徐々に積み重なる）
+    public IEnumerator DrawCumulativeStrokes(List<List<Vector3>> strokes, string prefix, Vector3 baseOffset, Color color)
+    {
         for (int i = 1; i <= strokes.Count; i++)
         {
+            // 親オブジェクトを作成（i本のストロークをまとめる）
             GameObject parent = new GameObject($"{prefix}_{i}Strokes");
 
             for (int j = 0; j < i; j++)
             {
+                // 個別ストローク用オブジェクトを作成
                 GameObject strokeObj = new GameObject($"{prefix}Stroke{j + 1}");
                 strokeObj.transform.SetParent(parent.transform, false);
 
+                // LineRendererを使って線を描画
                 var lr = Instantiate(lineRendererPrefab, strokeObj.transform);
                 var points = strokes[j];
 
                 lr.positionCount = points.Count;
                 lr.SetPositions(points.ToArray());
                 lr.useWorldSpace = false;
-                lr.numCornerVertices = 10;
-                lr.numCapVertices = 10;
+                lr.numCornerVertices = 10; // 角を滑らかに
+                lr.numCapVertices = 10;    // 端を丸く
                 lr.startWidth = lr.endWidth = 0.15f;
                 lr.startColor = lr.endColor = color;
                 lr.material = sharedMaterial;
             }
 
+            // 親オブジェクトを配置
             parent.transform.SetParent(transform, false);
             parent.transform.localPosition = new Vector3(i * 2.0f, baseOffset.y, baseOffset.z);
-            yield return null;
+
+            yield return null; // 1フレーム待つ
         }
     }
 
+    // 「①②③…」の丸数字ラベルを作成
     public void CreateOptionLabel(int number, Vector3 position)
     {
         GameObject labelObj = new GameObject($"OptionLabel_{number}");
@@ -118,13 +151,14 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
         labelObj.transform.localPosition = position;
 
         var text = labelObj.AddComponent<TextMesh>();
-        text.text = GetCircledNumber(number);
+        text.text = GetCircledNumber(number); // 丸数字に変換
         text.fontSize = 100;
         text.characterSize = 0.15f;
         text.color = Color.black;
         text.anchor = TextAnchor.MiddleLeft;
     }
 
+    // 数字を丸数字に変換（①〜⑳まで対応）
     string GetCircledNumber(int number)
     {
         if (number >= 1 && number <= 20)
@@ -132,6 +166,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
         return number.ToString();
     }
 
+    // 1つの漢字を生成・表示（正しい順／間違った順）
     public void GenerateSingleKanji(string kanji, bool correctOrder)
     {
         List<string> strokes = LoadSingleKanjiStrokes(kanji);
@@ -143,20 +178,24 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
         if (!correctOrder)
             ShuffleList(strokePointsList);
 
+        // 以前の描画を削除
         foreach (Transform child in transform)
             Destroy(child.gameObject);
 
+        // 新しい描画開始
         StartCoroutine(GenerateStrokeImages(strokes));
     }
 
+    // SVG座標をUnity用に正規化して中央寄せする
     Vector3 Normalize(Vector2 p)
     {
-        float size = 109f;
+        float size = 109f; // SVGの基準サイズ
         float x = (p.x - size / 2f) / size * scaleFactor;
         float y = -(p.y - size / 2f) / size * scaleFactor;
         return new Vector3(x, y, 0);
     }
 
+    // ベジェ曲線を一定間隔でサンプリングして点リストに変換
     List<Vector3> SampleBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, int segments = 30)
     {
         List<Vector3> sampledPoints = new List<Vector3>();
@@ -173,12 +212,14 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
         return sampledPoints;
     }
 
+    // SVGのpathデータ（M,L,C,S,H,Vなど）をパースして座標リストに変換
     List<Vector3> ParsePath(string d)
     {
         List<Vector3> points = new List<Vector3>();
 
         try
         {
+            // コマンド（M,L,Cなど）と引数を正規表現で分解
             MatchCollection matches = Regex.Matches(d, @"([MmLlHhVvCcSsZz])([^MmLlHhVvCcSsZz]*)");
 
             Vector2 currentPos = Vector2.zero;
@@ -198,9 +239,10 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
 
                 int idx = 0;
 
+                // SVGコマンドごとに処理
                 switch (command)
                 {
-                    case "M":
+                    case "M": // MoveTo（絶対座標）
                         while (idx + 1 < args.Count)
                         {
                             currentPos = new Vector2(args[idx], args[idx + 1]);
@@ -210,7 +252,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "m":
+                    case "m": // MoveTo（相対座標）
                         while (idx + 1 < args.Count)
                         {
                             currentPos += new Vector2(args[idx], args[idx + 1]);
@@ -220,7 +262,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "L":
+                    case "L": // LineTo（絶対）
                         while (idx + 1 < args.Count)
                         {
                             Vector2 p = new Vector2(args[idx], args[idx + 1]);
@@ -232,7 +274,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "l":
+                    case "l": // LineTo（相対）
                         while (idx + 1 < args.Count)
                         {
                             Vector2 p = currentPos + new Vector2(args[idx], args[idx + 1]);
@@ -244,7 +286,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "H":
+                    case "H": // 水平線（絶対）
                         while (idx < args.Count)
                         {
                             Vector2 p = new Vector2(args[idx], currentPos.y);
@@ -256,7 +298,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "h":
+                    case "h": // 水平線（相対）
                         while (idx < args.Count)
                         {
                             Vector2 p = currentPos + new Vector2(args[idx], 0);
@@ -268,7 +310,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "V":
+                    case "V": // 垂直線（絶対）
                         while (idx < args.Count)
                         {
                             Vector2 p = new Vector2(currentPos.x, args[idx]);
@@ -280,7 +322,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "v":
+                    case "v": // 垂直線（相対）
                         while (idx < args.Count)
                         {
                             Vector2 p = currentPos + new Vector2(0, args[idx]);
@@ -292,7 +334,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         lastControlPointSet = false;
                         break;
 
-                    case "C":
+                    case "C": // 三次ベジェ曲線（絶対）
                         while (idx + 5 < args.Count)
                         {
                             Vector2 p0 = currentPos;
@@ -307,7 +349,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         }
                         break;
 
-                    case "c":
+                    case "c": // 三次ベジェ曲線（相対）
                         while (idx + 5 < args.Count)
                         {
                             Vector2 p0 = currentPos;
@@ -322,10 +364,11 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         }
                         break;
 
-                    case "S":
+                    case "S": // 平滑な三次ベジェ（絶対）
                         while (idx + 3 < args.Count)
                         {
                             Vector2 p0 = currentPos;
+                            // 前回の制御点を使って対称制御点を計算
                             Vector2 control1 = (lastCommand == "C" || lastCommand == "c" || lastCommand == "S" || lastCommand == "s") && lastControlPointSet
                                 ? p0 + (p0 - lastControlPoint)
                                 : p0;
@@ -341,7 +384,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         }
                         break;
 
-                    case "s":
+                    case "s": // 平滑な三次ベジェ（相対）
                         while (idx + 3 < args.Count)
                         {
                             Vector2 p0 = currentPos;
@@ -360,7 +403,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
                         }
                         break;
 
-                    case "Z":
+                    case "Z": // パスを閉じる
                     case "z":
                         points.Add(Normalize(currentPos));
                         points.Add(Normalize(startPoint));
@@ -384,6 +427,7 @@ public List<List<Vector3>> GenerateStrokePoints(List<string> strokes, bool corre
         return points;
     }
 
+    // リストをシャッフル（ランダム並べ替え）
     void ShuffleList<T>(List<T> list)
     {
         System.Random rng = new System.Random();
