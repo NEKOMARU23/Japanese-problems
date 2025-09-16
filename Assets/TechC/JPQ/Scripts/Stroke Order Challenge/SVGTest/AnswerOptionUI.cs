@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 public class AnswerOptionUI : MonoBehaviour
 {
-    public TMP_Dropdown dropdown; // Inspectorで割り当てる
+    [SerializeField] private TMP_Dropdown dropdown; // Inspectorで割り当てる
 
     public void CreateOptions(int count)
     {

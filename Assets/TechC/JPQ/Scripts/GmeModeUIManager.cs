@@ -5,14 +5,17 @@ using TMPro;
 // ゲームモード（3種類）を選択する UI を管理するクラス
 public class GmeModeUIManager : MonoBehaviour
 {
-    public TMP_Text GameModeText;           // 現在のモード名を表示するテキスト
-    public GameObject gameModePanel;        // モード選択画面のパネル（親オブジェクト）
-    public GameObject difficultyPanel;      // 難易度選択画面のパネル
+    [Header("UI")] 
+    [SerializeField] private TMP_Text gameModeText;           // 現在のモード名を表示するテキスト
+    [SerializeField] private GameObject gameModePanel;        // モード選択画面のパネル（親オブジェクト）
+    [SerializeField] private GameObject difficultyPanel;      // 難易度選択画面のパネル
 
-    public DifficultyUIManager difficultyUIManager; // 難易度管理用スクリプトを参照する
+    [Header("Difficulty")]
+    [SerializeField] private DifficultyUIManager difficultyUIManager; // 難易度管理用スクリプトを参照する
 
-    // ゲームモード一覧
-    public string[] gameModes = { "文章の精査術", "書き順判断", "実在漢字問題" };
+    [Header("Game Modes")]
+    [SerializeField] private string[] gameModes = { "文章の精査術", "書き順判断", "実在漢字問題" }; // ゲームモード一覧
+
     private int currentIndex = 0;           // 現在どのモードを指しているか（配列の番号）
 
     // ゲーム開始時に一度だけ呼ばれる
@@ -26,7 +29,6 @@ public class GmeModeUIManager : MonoBehaviour
     // ← ボタンを押したときの処理
     public void OnLeftArrowClicked()
     {
-        // 左に移動（配列の最後からループするように % を使用）
         currentIndex = (currentIndex - 1 + gameModes.Length) % gameModes.Length;
         UpdateGameModeDisplay();
     }
@@ -34,7 +36,6 @@ public class GmeModeUIManager : MonoBehaviour
     // → ボタンを押したときの処理
     public void OnRightArrowClicked()
     {
-        // 右に移動（配列の最後の次は先頭に戻る）
         currentIndex = (currentIndex + 1) % gameModes.Length;
         UpdateGameModeDisplay();
     }
@@ -74,6 +75,6 @@ public class GmeModeUIManager : MonoBehaviour
     // モード名をUIに反映する（ゲームモード切り替え時に呼ばれる）
     void UpdateGameModeDisplay()
     {
-        GameModeText.text = gameModes[currentIndex];
+        gameModeText.text = gameModes[currentIndex];
     }
 }

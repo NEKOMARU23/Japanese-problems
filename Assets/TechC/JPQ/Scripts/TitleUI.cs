@@ -1,18 +1,18 @@
 using UnityEngine;
 using System.Collections;
-using System.Diagnostics; // ← 今のところ使っていないので削除してOK（なくても動く）
 
 // タイトル画面の「スタート」ボタンを押したときの処理を担当するクラス
 public class TitleUI : MonoBehaviour
 {
-    public GameObject canvasToHide;  // 非表示にするタイトル画面のキャンバス
-    public GameObject gameModePanel; // 表示させるゲームモード選択画面のパネル
+    [Header("UI参照")]
+    [SerializeField] private GameObject canvasToHide;  // 非表示にするタイトル画面のキャンバス
+    [SerializeField] private GameObject gameModePanel; // 表示させるゲームモード選択画面のパネル
 
     // 「スタート」ボタンをクリックしたときに呼ばれる関数
     public void OnStartButtonClick()
     {
         // すぐ切り替えず、ちょっとだけ待ってから画面を切り替えるコルーチンを開始
-        StartCoroutine(HideCanvasAfterDelay(0.2f));
+        StartCoroutine(HideCanvasAfterDelay(0f));
     }
 
     // 一定時間待ってからタイトル画面を非表示にし、モード選択画面を表示する処理

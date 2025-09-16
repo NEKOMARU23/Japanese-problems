@@ -2,33 +2,41 @@ using UnityEngine;
 
 public class LineRendererTest : MonoBehaviour
 {
+    [SerializeField] private string lineObjectName = "TestLine";
+    [SerializeField] private Vector3 startPoint = new Vector3(0, 0, 0);
+    [SerializeField] private Vector3 endPoint = new Vector3(1, 1, 0);
+    [SerializeField] private float lineWidth = 0.5f;
+    [SerializeField] private Color lineColor = Color.red;
+
+    private LineRenderer lr;
+    private GameObject go;
+
     void Start()
     {
-        // 新しい空のGameObjectを作成して「TestLine」と名前を付ける
-        var go = new GameObject("TestLine");
+        // 新しい空のGameObjectを作成して名前を付ける
+        go = new GameObject(lineObjectName);
 
-        // そのオブジェクトに LineRenderer コンポーネントを追加する
-        var lr = go.AddComponent<LineRenderer>();
+        // LineRenderer コンポーネントを追加
+        lr = go.AddComponent<LineRenderer>();
 
-        // 線の頂点を2つに設定する（始点と終点）
+        // 頂点数
         lr.positionCount = 2;
 
-        // 頂点の位置をセットする
-        // (0,0,0) → (1,1,0) の2点を結ぶ赤い線が描かれる
-        lr.SetPositions(new Vector3[] { new Vector3(0, 0, 0), new Vector3(1, 1, 0) });
+        // 頂点の位置
+        lr.SetPositions(new Vector3[] { startPoint, endPoint });
 
-        // 線の太さを指定（始点も終点も0.5）
-        lr.startWidth = 0.5f;
-        lr.endWidth = 0.5f;
+        // 太さ
+        lr.startWidth = lineWidth;
+        lr.endWidth = lineWidth;
 
-        // 線を描画するためのマテリアルを作成して割り当てる
+        // マテリアル（デフォルトのSprite用シェーダー）
         lr.material = new Material(Shader.Find("Sprites/Default"));
 
-        // 線の色を赤にする（始点も終点も赤）
-        lr.startColor = Color.red;
-        lr.endColor = Color.red;
+        // 色
+        lr.startColor = lineColor;
+        lr.endColor = lineColor;
 
-        // 作ったオブジェクトの位置をワールド座標(0,0,0)に置く
+        // 配置
         go.transform.position = Vector3.zero;
     }
 }

@@ -6,8 +6,8 @@ public class GameDataManager : MonoBehaviour
 {
     public static GameDataManager Instance;
 
-    public int currentScore = 0;
-    public string currentPlayerName = "プレイヤー";
+    [SerializeField] private int currentScore = 0;
+    [SerializeField] private string currentPlayerName = "プレイヤー";
 
     // スコア履歴（将来リザルト画面などに表示可能）
     public List<PlayerRecord> scoreHistory = new List<PlayerRecord>();

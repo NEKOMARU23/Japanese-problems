@@ -3,9 +3,10 @@ using UnityEngine;
 // カメラを目的地に向かってスムーズに移動させるクラス
 public class CameraMover : MonoBehaviour
 {
-    public Vector3 targetPosition; // カメラの移動先座標
-    public float moveSpeed = 3f;   // 移動スピード（数値が大きいほど速い）
-    public bool isMoving = false;  // 移動中かどうかを判定するフラグ
+    [Header("移動設定")]
+    [SerializeField] private Vector3 targetPosition; // カメラの移動先座標
+    [SerializeField] private float moveSpeed = 3f;   // 移動スピード（数値が大きいほど速い）
+    [SerializeField] private bool isMoving = false;  // 移動中かどうかを判定するフラグ
 
     // 毎フレーム実行される（1秒間に60回程度呼ばれる）
     void Update()

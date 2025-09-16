@@ -7,7 +7,7 @@ public class DropdownClickHandler : MonoBehaviour, IPointerClickHandler
 {
     // QuizManager（クイズを管理するスクリプト）への参照
     // UnityのInspectorからドラッグして設定する
-    public QuizManager quizManager;
+    [SerializeField] private QuizManager quizManager;
 
     // ▼ Dropdown がクリックされたときに自動的に呼び出される関数
     // eventData にはクリックに関する情報（クリック位置やボタンなど）が入っている

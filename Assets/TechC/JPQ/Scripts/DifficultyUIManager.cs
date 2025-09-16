@@ -8,17 +8,17 @@ using UnityEngine.SceneManagement; // シーン遷移をするために必要
 public class DifficultyUIManager : MonoBehaviour
 {
     [Header("UI")] // Inspector 上でグループ化されて見やすくなる
-    public TMP_Text timeText;            // 制限時間を表示するテキスト
-    public TMP_Text questionCountText;   // 問題数を表示するテキスト
-    public GameObject difficultyPanel;   // 難易度選択画面のパネル
-    public GameObject confirmPanel;      // 「開始しますか？」の確認パネル
-    public TMP_Text countdownText;       // ゲーム開始前のカウントダウン表示
+    [SerializeField] public TMP_Text timeText;            // 制限時間を表示するテキスト
+    [SerializeField] public TMP_Text questionCountText;   // 問題数を表示するテキスト
+    [SerializeField] public GameObject difficultyPanel;   // 難易度選択画面のパネル
+    [SerializeField] public GameObject confirmPanel;      // 「開始しますか？」の確認パネル
+    [SerializeField] public TMP_Text countdownText;       // ゲーム開始前のカウントダウン表示
 
     [Header("カメラ")] 
-    public Camera mainCamera;            // メインカメラ
-    public Vector3 easyCamPos;           // Easy 選択時のカメラ位置
-    public Vector3 normalCamPos;         // Normal 選択時のカメラ位置
-    public Vector3 hardCamPos;           // Hard 選択時のカメラ位置
+    [SerializeField] public Camera mainCamera;            // メインカメラ
+    [SerializeField] public Vector3 easyCamPos;           // Easy 選択時のカメラ位置
+    [SerializeField] public Vector3 normalCamPos;         // Normal 選択時のカメラ位置
+    [SerializeField] Vector3 hardCamPos;           // Hard 選択時のカメラ位置
 
     private string selectedDifficulty = "";          // 実際に選んだ難易度（確定したもの）
     private string currentlySelectedDifficulty = ""; // 今クリックした難易度（一時的）

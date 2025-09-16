@@ -5,12 +5,12 @@ using UnityEngine.UI;
 
 public class ResultManager : MonoBehaviour
 {
-    public GameObject resultItemPrefab;       // 問題結果のプレハブ
-    public Transform contentParent;           // ScrollView の Content
-    public TextMeshProUGUI totalScoreText;    // 合計スコア表示
+    [SerializeField] private GameObject resultItemPrefab;       // 問題結果のプレハブ
+    [SerializeField] private Transform contentParent;           // ScrollView の Content
+    [SerializeField] private TextMeshProUGUI totalScoreText;    // 合計スコア表示
 
-    public Button titleBackButton;            // 「トップに戻る」ボタン
-    public Button tryAgainButton;             // 「再挑戦」ボタン
+    [SerializeField] private Button titleBackButton;            // 「トップに戻る」ボタン
+    [SerializeField] private Button tryAgainButton;             // 「再挑戦」ボタン
 
     void Start()
     {
@@ -61,5 +61,4 @@ public class ResultManager : MonoBehaviour
         // クイズシーン「KanjiVG Test」をロード
         SceneManager.LoadScene("KanjiVG Test");
     }
-
 }

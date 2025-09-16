@@ -13,16 +13,17 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
     private const string svgPath = "/TechC/JPQ/SVG/";
 
     // テスト用の漢字（"様"）
-    public string kanji = "様";
+    [SerializeField] [HideInInspector] private string kanji; // 警告は出るけどInspector非表示
+
 
     // LineRendererのプレハブ（ストローク描画に使う）
-    public LineRenderer lineRendererPrefab;
+    [SerializeField] private LineRenderer lineRendererPrefab;
 
     // 共有するマテリアル（描画に必要）
     private Material sharedMaterial;
 
     // 漢字全体をどのくらい拡大縮小するか
-    public float scaleFactor = 3.0f;
+    [SerializeField] private float scaleFactor = 3.0f;
 
     void Start()
     {
