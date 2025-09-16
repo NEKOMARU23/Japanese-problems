@@ -155,7 +155,7 @@ public class QuizManager : MonoBehaviour
 
         // ドロップダウンをセット
         answerDropdown.ClearOptions();
-        answerDropdown.AddOptions(new List<string> { "①", "②", "③" });
+        answerDropdown.AddOptions(new List<string> { "1", "2", "3" });
 
         // 過去に選んだ回答があるなら復元
         if (q.userSelectedAnswerIndex >= 0)

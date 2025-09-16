@@ -58,7 +58,8 @@ public class ResultManager : MonoBehaviour
 
     void OnTryAgain()
     {
-        // クイズシーンをリロード（再挑戦）
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        // クイズシーン「KanjiVG Test」をロード
+        SceneManager.LoadScene("KanjiVG Test");
     }
+
 }
