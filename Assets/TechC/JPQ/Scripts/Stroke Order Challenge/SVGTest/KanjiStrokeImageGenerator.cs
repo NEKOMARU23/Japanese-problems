@@ -10,7 +10,7 @@ using UnityEngine.UI;                      // UI要素（Text, Image）
 public class KanjiStrokeImageGenerator : MonoBehaviour
 {
     // SVGファイルが入っているフォルダのパス
-    private const string svgPath = "/TechC/JPQ/SVG/";
+    private const string svgPath = "/StreamingAssets/SVG/";
 
     // ストローク描画用 LineRenderer プレハブ
     [SerializeField] private LineRenderer lineRendererPrefab;
@@ -21,11 +21,17 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
     // SVG座標をUnityに変換する倍率
     [SerializeField] private float scaleFactor = 3.0f;
 
-    void Start()
+   void Start()
+{
+    Shader shader = Shader.Find("Sprites/Default");  // ← こちらに変更
+    if (shader == null)
     {
-        // LineRenderer用の透過マテリアルを作成して保持
-        sharedMaterial = new Material(Shader.Find("UI/Unlit/Transparent"));
+        Debug.LogError("Sprites/Default シェーダが見つかりません。");
+        return;
     }
+    sharedMaterial = new Material(shader);
+}
+
 
     // 1文字の漢字に対応するSVGファイルパスを生成
     private string MakeSingleKanjiStrokePath(string kanji)
@@ -127,7 +133,7 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
             }
 
             parent.transform.SetParent(transform, false);
-            parent.transform.localPosition = new Vector3(i * 2.0f, baseOffset.y, baseOffset.z); // 配置
+            parent.transform.localPosition = new Vector3(i * 2.5f, baseOffset.y, baseOffset.z); // 配置
 
             yield return null; // 1フレーム待つ
         }
