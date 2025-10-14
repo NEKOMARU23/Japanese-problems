@@ -1,149 +1,97 @@
 using UnityEngine;
-using TMPro; // TextMeshPro（UI文字表示用）
-using System.Collections.Generic;
-using UnityEngine.UI;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine.SceneManagement;
+using TMPro;
+using UnityEngine.UI;
+using Unity.Mathematics;
 
 public class QuizManager : MonoBehaviour
 {
-    // ==============================
-    // 問題データを表すクラス
-    // ==============================
     [System.Serializable]
     public class Question
     {
-        public string kanjiName;                  // 出題する漢字
-        public int correctAnswerIndex = -1;       // 正解の選択肢番号（0～2）
-        public int userSelectedAnswerIndex = -1;  // ユーザーが選んだ番号
-        public bool isAnswered = false;           // 回答済みかどうか
-        public List<List<List<Vector3>>> options = new List<List<List<Vector3>>>(); // 選択肢の筆順データ
+        public string kanjiName;
+        public int correctAnswerIndex = -1;
+        public int userSelectedAnswerIndex = -1;
+        public bool isAnswered = false;
+        public List<List<List<Vector3>>> options = new List<List<List<Vector3>>>();
     }
 
-    // ==============================
-    // 問題ごとの結果を記録するクラス
-    // ==============================
-    [System.Serializable]
-    public class QuestionResult
-    {
-        public string kanjiName;  // 出題漢字
-        public bool isCorrect;    // 正解したかどうか
-        public int score;         // 得点
-    }
+    [Header("データ管理")]
+    public List<Question> questions;
+    public int currentIndex = 0;
+    public int selectedAnswer = -1;
 
-    // ==============================
-    // 複数の結果をまとめて保存するためのラッパー
-    // ==============================
-    [System.Serializable]
-    public class ResultWrapper
-    {
-        public List<QuestionResult> results;
-    }
+    [Header("References")]
+    public KanjiStrokeImageGenerator strokeGenerator;
+    public UIManager uiManager;
+    public AnswerOptionUI_Toggle answerOptionUI;
 
-    // ====== UI要素の参照 ======
-    public GameObject confirmPanel;   // 「終了して良いか？」を聞く確認用パネル
-    public TMP_Text confirmText;      // 確認メッセージ
-    public Button yesButton;          // 「はい」ボタン
-    public Button noButton;           // 「いいえ」ボタン
+    [Header("UIコンポーネント")]
+    public ToggleGroup toggleGroup;
+    public List<Toggle> answerTooggles;
+    public Button nextButton;
+    public Button backButton;
 
-    public GameObject backgroundUIRoot; // 問題表示UIの親（テキストやドロップダウン）
-
-    public Button backButton;         // 戻るボタン
-    public Button nextButton;         // 次へボタン
-    public TMP_Text kanjiText;        // 出題する漢字＋問題文
-    public TMP_Text resultText;       // 正解/不正解の表示
-    public TMP_Dropdown answerDropdown; // 回答選択用のプルダウン
-    public KanjiStrokeImageGenerator strokeGenerator; // 漢字の筆順を描画するスクリプト
-
-    // ====== 内部処理用変数 ======
-    private List<Question> questions; // 出題リスト
-    private int currentIndex = 0;     // 現在の問題番号
-    private int selectedAnswer = -1;  // 現在選ばれている選択肢番号
+    
 
     void Start()
     {
-        // 問題となる漢字リストを読み込む（Resourcesフォルダ内のtxtから）
-        TextAsset textAsset = Resources.Load<TextAsset>("non_kyouiku_joyo_kanji");
-        questions = LoadQuestionsFromText(textAsset);
-
-        // 問題をシャッフルして、最大5問に制限
+        LoadQuestions();
         ShuffleList(questions);
         questions = questions.GetRange(0, Mathf.Min(5, questions.Count));
-
-        // UIイベント（ボタンやドロップダウンが押された時の処理）を登録
-        answerDropdown.onValueChanged.AddListener(OnAnswerSelected);
-        nextButton.onClick.AddListener(OnNextClicked);
-        backButton.onClick.AddListener(OnBackClicked);
-        yesButton.onClick.AddListener(OnConfirmYes);
-        noButton.onClick.AddListener(OnConfirmNo);
-
-        // 最初は確認パネルを隠す
-        confirmPanel.SetActive(false);
-
-        // UIが安定してから最初の問題を表示
         StartCoroutine(DelayedShowQuestion());
     }
+    
 
-    // 最初の問題を少し遅れて表示（UI初期化が終わってから）
     IEnumerator DelayedShowQuestion()
     {
         yield return null;
-        ShowQuestion(questions[currentIndex]);
+        ShowQuestion(currentIndex);
     }
 
-    // テキストファイルから問題リストを作る
-    public List<Question> LoadQuestionsFromText(TextAsset textFile)
+    void LoadQuestions()
     {
-        List<Question> questions = new List<Question>();
-        string[] lines = textFile.text.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries);
-
-        foreach (string line in lines)
+        var textAsset = Resources.Load<TextAsset>("non_kyouiku_joyo_kanji");
+        questions = new List<Question>();
+        foreach (var line in textAsset.text.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries))
         {
-            string kanji = line.Trim();
-            if (!string.IsNullOrEmpty(kanji))
-            {
-                questions.Add(new Question { kanjiName = kanji });
-            }
+            if (!string.IsNullOrWhiteSpace(line))
+                questions.Add(new Question { kanjiName = line.Trim() });
         }
-        return questions;
     }
 
-    // 指定した問題を表示する処理
-    void ShowQuestion(Question q)
+    void ShowQuestion(int index)
     {
-        // 問題文を表示
-        kanjiText.text = $"問{currentIndex + 1}：{q.kanjiName}の正しい書き順を選んでください。";
+        var q = questions[index];
 
-        // まだ選択肢が作られていなければ作成
+        // 選択肢作成
         if (q.options.Count == 0)
         {
-            q.correctAnswerIndex = Random.Range(0, 3); // 正解の位置をランダム決定
+            q.correctAnswerIndex = UnityEngine.Random.Range(0, 3);
+            var strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
 
-            // 筆順データをロード（正しい順＋ランダムな誤り2つ）
-            List<string> strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
-            List<List<Vector3>> correct = strokeGenerator.GenerateStrokePoints(strokes, true);
-            List<List<Vector3>> wrong1 = strokeGenerator.GenerateStrokePoints(strokes, false);
-            List<List<Vector3>> wrong2 = strokeGenerator.GenerateStrokePoints(strokes, false);
+            var correct = strokeGenerator.GenerateStrokePoints(strokes, true);
+            var wrong1 = strokeGenerator.GenerateStrokePoints(strokes, false);
+            var wrong2 = strokeGenerator.GenerateStrokePoints(strokes, false);
 
             q.options = new List<List<List<Vector3>>> { null, null, null };
             q.options[q.correctAnswerIndex] = correct;
 
-            int wrongIndex = 0;
+            int wIdx = 0;
             for (int i = 0; i < 3; i++)
             {
                 if (i == q.correctAnswerIndex) continue;
-                q.options[i] = (wrongIndex == 0) ? wrong1 : wrong2;
-                wrongIndex++;
+                q.options[i] = (wIdx++ == 0) ? wrong1 : wrong2;
             }
         }
 
-        // 以前の描画を削除してリセット
+        // 古い描画削除
         foreach (Transform child in strokeGenerator.transform)
-        {
             Destroy(child.gameObject);
-        }
 
-        // 3つの選択肢を描画
+        // 選択肢を描画
         for (int i = 0; i < 3; i++)
         {
             Vector3 offset = new Vector3(0, -3.0f * i, 0);
@@ -153,89 +101,109 @@ public class QuizManager : MonoBehaviour
             );
         }
 
-        // ドロップダウンをセット
-        answerDropdown.ClearOptions();
-        answerDropdown.AddOptions(new List<string> { "1", "2", "3" });
+        // ✅ 選択肢数に応じてUIを初期化
+        answerOptionUI.Initialize(this, q.options.Count);
 
-        // 過去に選んだ回答があるなら復元
-        if (q.userSelectedAnswerIndex >= 0)
+        if (q.userSelectedAnswerIndex != -1)
+            answerOptionUI.SetSelectedIndex(q.userSelectedAnswerIndex);
+        else
+            answerOptionUI.ClearSelection();
+
+        uiManager.ShowQuestionUI(q.kanjiName, q.isAnswered, q.userSelectedAnswerIndex);
+    }
+
+    // ✅ 修正版 GetCurrentOptionCount
+    public int GetCurrentOptionCount()
+    {
+        if (currentIndex >= 0 && currentIndex < questions.Count)
         {
-            selectedAnswer = q.userSelectedAnswerIndex;
-            answerDropdown.value = selectedAnswer;
-            nextButton.interactable = true;
+            var question = questions[currentIndex];
+            if (question.options != null)
+                return question.options.Count;
+        }
+        return 2;
+    }
+
+    public void OnAnswerSelected(int index)
+    {
+        var q = questions[currentIndex];
+        q.userSelectedAnswerIndex = index;
+        q.isAnswered = true;
+        uiManager.EnableNextButton(true);
+    }
+
+    public void OnNextClicked()
+    {
+        if (currentIndex < questions.Count - 1)
+        {
+            currentIndex++;
+            ShowQuestion(currentIndex);
         }
         else
         {
-            // 初期状態では選択なし
-            selectedAnswer = 0;
-            answerDropdown.value = 0;
-            nextButton.interactable = false;
-        }
-
-        resultText.text = "";
-        UpdateBackButtonState();
-
-        // UI表示の切り替え
-        backgroundUIRoot.SetActive(true);
-        confirmPanel.SetActive(false);
-    }
-
-    // 回答を選んだ時の処理
-    void OnAnswerSelected(int index)
-    {
-        selectedAnswer = index;
-        questions[currentIndex].userSelectedAnswerIndex = selectedAnswer;
-        questions[currentIndex].isAnswered = true;
-
-        nextButton.interactable = true;
-    }
-
-    public void OnDropdownOpened()
-    {
-        nextButton.interactable = true;
-    }
-
-    // 「次へ」ボタンを押した時
-    void OnNextClicked()
-    {
-        var currentQuestion = questions[currentIndex];
-        bool isCorrect = (selectedAnswer == currentQuestion.correctAnswerIndex);
-        resultText.text = isCorrect ? "正解！" : "不正解．．．";
-
-        currentIndex++;
-
-        // まだ問題が残っている場合
-        if (currentIndex < questions.Count)
-        {
-            ShowQuestion(questions[currentIndex]);
-        }
-        else
-        {
-            // 全問終了 → 確認パネルを表示
-            confirmText.text = "これでテストを終了してよろしいですか？";
-            confirmPanel.SetActive(true);
-            backgroundUIRoot.SetActive(false);
-            resultText.text = "";
+            uiManager.ShowConfirmPanel("これでテストを終了してもよろしいでしょうか？");
         }
     }
 
-    // 「戻る」ボタンを押した時
-    void OnBackClicked()
+    public void OnBackClicked()
     {
         if (currentIndex > 0)
         {
             currentIndex--;
-            ShowQuestion(questions[currentIndex]);
+            ShowQuestion(currentIndex);
         }
     }
 
-    // 戻るボタンの有効/無効を更新
-    void UpdateBackButtonState()
+    public bool CanGoBack()
     {
-        backButton.interactable = (currentIndex > 0);
+        return currentIndex > 0;
     }
 
-    // リストをシャッフルする汎用関数
+    public void OnConfirmYes()
+    {
+        SaveResults();
+        SceneManager.LoadScene("Scoring Screen");
+    }
+
+    public void OnConfirmNo()
+    {
+        currentIndex = questions.Count - 1;
+        StartCoroutine(DelayedShowQuestion());
+    }
+
+    void SaveResults()
+    {
+        List<QuestionResult> results = new List<QuestionResult>();
+        foreach (var q in questions)
+        {
+            bool correct = (q.userSelectedAnswerIndex == q.correctAnswerIndex);
+            results.Add(new QuestionResult
+            {
+                kanjiName = q.kanjiName,
+                isCorrect = correct,
+                score = correct ? 10 : 0
+            });
+        }
+
+        var wrapper = new ResultWrapper { results = results };
+        PlayerPrefs.SetString("QuizResults", JsonUtility.ToJson(wrapper));
+        PlayerPrefs.Save();
+    }
+
+    [System.Serializable]
+    public class QuestionResult
+    {
+        public string kanjiName;
+        public bool isCorrect;
+        public int score;
+    }
+
+    [System.Serializable]
+    public class ResultWrapper
+    {
+        public List<QuestionResult> results;
+    }
+
     void ShuffleList<T>(List<T> list)
     {
         System.Random rng = new System.Random();
@@ -248,45 +216,5 @@ public class QuizManager : MonoBehaviour
             list[k] = list[n];
             list[n] = value;
         }
-    }
-
-    // 確認パネル「はい」
-    void OnConfirmYes()
-    {
-        SaveResults(); // 成績保存
-        SceneManager.LoadScene("Scoring Screen"); // リザルト画面へ
-    }
-
-    // 確認パネル「いいえ」
-    void OnConfirmNo()
-    {
-        confirmPanel.SetActive(false);
-        backgroundUIRoot.SetActive(true);
-
-        currentIndex = questions.Count - 1;
-        StartCoroutine(DelayedShowQuestion());
-    }
-
-    // 成績を保存する処理
-    void SaveResults()
-    {
-        var results = new List<QuestionResult>();
-        foreach (var q in questions)
-        {
-            bool correct = (q.userSelectedAnswerIndex == q.correctAnswerIndex);
-            int score = correct ? 10 : 0; // 正解は10点
-            results.Add(new QuestionResult()
-            {
-                kanjiName = q.kanjiName,
-                isCorrect = correct,
-                score = score,
-            });
-        }
-
-        // JSON形式で保存して次のシーンでも取り出せるようにする
-        var wrapper = new ResultWrapper() { results = results };
-        string json = JsonUtility.ToJson(wrapper);
-        PlayerPrefs.SetString("QuizResults", json);
-        PlayerPrefs.Save();
     }
 }
