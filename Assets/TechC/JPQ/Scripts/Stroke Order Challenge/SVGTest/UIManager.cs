@@ -6,15 +6,15 @@ using System.Collections;
 public class UIManager : MonoBehaviour
 {
     [Header("UI Elements")]
-    public TMP_Text kanjiText;
-    public AnswerOptionUI_Toggle answerOptionUI;
-    public Button nextButton;
-    public Button backButton;
-    public GameObject confirmPanel;
-    public TMP_Text confirmText;
-    public Button yesButton;
-    public Button noButton;
-    public GameObject backgroundUIRoot;
+    [SerializeField] private TMP_Text kanjiText;
+    [SerializeField] private AnswerOptionUI_Toggle answerOptionUI;
+    [SerializeField] private Button nextButton;
+    [SerializeField] private Button backButton;
+    [SerializeField] private GameObject confirmPanel;
+    [SerializeField] private TMP_Text confirmText;
+    [SerializeField] private Button yesButton;
+    [SerializeField] private Button noButton;
+    [SerializeField] private GameObject backgroundUIRoot;
 
     [Header("References")]
     public QuizManager quizManager;

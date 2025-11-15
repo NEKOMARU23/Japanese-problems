@@ -266,4 +266,47 @@ public class KanjiStrokeImageGenerator : MonoBehaviour
             list[n] = value;
         }
     }
+
+    /// <summary>
+/// 外部から呼び出す用：SVGを読み込み、すぐ描画まで行う
+/// （他の処理に影響しない安全ラッパー）
+/// </summary>
+public void LoadAndDrawFromSVG(string svgPath)
+{
+    if (string.IsNullOrEmpty(svgPath))
+    {
+        Debug.LogWarning("[KanjiStrokeImageGenerator] SVG path is null or empty.");
+        return;
+    }
+
+    try
+    {
+        // 1️⃣ SVGを読み込む
+        List<string> strokes = LoadStrokeSVG(svgPath);
+        if (strokes == null || strokes.Count == 0)
+        {
+            Debug.LogWarning("[KanjiStrokeImageGenerator] No strokes found in SVG.");
+            return;
+        }
+
+        // 2️⃣ ストロークデータから線分を生成
+        List<List<Vector3>> strokePoints = GenerateStrokePoints(strokes, true);
+
+        // 3️⃣ 既存オブジェクトをクリア
+        foreach (Transform child in transform)
+        {
+            Destroy(child.gameObject);
+        }
+
+        // 4️⃣ 新しいストロークを即描画
+        StartCoroutine(DrawCumulativeStrokes(strokePoints, "DrawnKanji", Vector3.zero, Color.black));
+
+        Debug.Log($"[KanjiStrokeImageGenerator] Successfully loaded and drew SVG: {svgPath}");
+    }
+    catch (System.Exception ex)
+    {
+        Debug.LogError($"[KanjiStrokeImageGenerator] Error loading or drawing SVG: {ex.Message}");
+    }
+}
+
 }

@@ -1,0 +1,45 @@
+┌─────────────────────────────┐
+│        KanjiDataLoader        │
+│─────────────────────────────│
+│ - LoadKanjiList()             │  ← 正漢字テキスト読み込み
+│ - LoadKanji2Radical()         │  ← JSON読み込み
+│ - LoadKanjiLR()               │  ← 左右構造JSON
+│ - LoadKanjiTB()               │  ← 上下構造JSON
+│ - LoadRadical2Kanji()         │  ← 部首→漢字マッピング
+│─────────────────────────────│
+│ Responsibility: データ提供のみ │
+└─────────────┬───────────────┘
+              │
+              ▼
+┌─────────────────────────────┐
+│      FakeKanjiGenerator       │
+│─────────────────────────────│
+│ - GenerateFakeKanji(string baseKanji, int count) │
+│    → 部首差し替え＆偽漢字生成                      │
+│ - DetermineStructure(string kanji)             │
+│    → 左右／上下構造判定                          │
+│─────────────────────────────│
+│ Responsibility: 偽漢字生成のみ                  │
+└─────────────┬───────────────┘
+              │
+              ▼
+┌─────────────────────────────┐
+│ KanjiStrokeImageGenerator    │
+│─────────────────────────────│
+│ - DrawStrokes(List<SVGPath>) │  ← LineRendererで描画
+│ - Normalize()                │  ← 位置・サイズ補正
+│ - CreateOptionLabel()        │  ← 番号ラベル表示
+│─────────────────────────────│
+│ Responsibility: 描画のみ      │
+└─────────────┬───────────────┘
+              │
+              ▼
+┌─────────────────────────────┐
+│        QuizManager / UI       │
+│─────────────────────────────│
+│ - SetQuestion(baseKanji, List<FakeKanji>)        │
+│ - HandleAnswerSelection()                        │
+│ - ScoreCalculation()                             │
+│─────────────────────────────│
+│ Responsibility: UI表示・回答処理のみ            │
+└─────────────────────────────┘
