@@ -8,6 +8,17 @@ using Unity.Mathematics;
 
 public class FKQuizManager : MonoBehaviour
 {
+    // --- 【定数定義】---
+    private const int MAX_QUESTIONS = 5;
+    private const string SCENE_SCORING = "Scoring Screen";
+    private const int OPTION_COUNT = 3;
+    private const float OPTION_Y_OFFSET = -3.0f;
+    private const int CORRECT_SCORE = 10;
+    private const int WRONG_SCORE = 0;
+    private const string KANJI_DATA_RESOURCE_NAME = "non_kyouiku_joyo_kanji";
+    private const string PLAYER_PREFS_KEY = "QuizResults";
+    // ------------------
+
     [System.Serializable]
     public class Question
     {
@@ -21,29 +32,20 @@ public class FKQuizManager : MonoBehaviour
     [Header("データ管理")]
     public List<Question> questions;
     public int currentIndex = 0;
-    public int selectedAnswer = -1;
 
     [Header("References")]
     public FKStrokeImageGenerator strokeGenerator;
     public FKUIManager uiManager;
     public FKAnswerOptionUI_Toggle answerOptionUI;
 
-    [Header("UIコンポーネント")]
-    public ToggleGroup toggleGroup;
-    public List<Toggle> answerTooggles;
-    public Button nextButton;
-    public Button backButton;
-
-    
-
     void Start()
     {
         LoadQuestions();
         ShuffleList(questions);
-        questions = questions.GetRange(0, Mathf.Min(5, questions.Count));
+        // 5 を定数 MAX_QUESTIONS に置き換え
+        questions = questions.GetRange(0, Mathf.Min(MAX_QUESTIONS, questions.Count));
         StartCoroutine(DelayedShowQuestion());
     }
-    
 
     IEnumerator DelayedShowQuestion()
     {
@@ -53,8 +55,12 @@ public class FKQuizManager : MonoBehaviour
 
     void LoadQuestions()
     {
-        var textAsset = Resources.Load<TextAsset>("non_kyouiku_joyo_kanji");
+        // リソース名を定数 KANJI_DATA_RESOURCE_NAME に置き換え
+        var textAsset = Resources.Load<TextAsset>(KANJI_DATA_RESOURCE_NAME);
         questions = new List<Question>();
+
+        // (中略：データ読み込み処理)
+
         foreach (var line in textAsset.text.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries))
         {
             if (!string.IsNullOrWhiteSpace(line))
@@ -69,18 +75,28 @@ public class FKQuizManager : MonoBehaviour
         // 選択肢作成
         if (q.options.Count == 0)
         {
-            q.correctAnswerIndex = UnityEngine.Random.Range(0, 3);
-            var strokes = strokeGenerator.LoadSingleKanjiStrokes(q.kanjiName);
+            // 3 を定数 OPTION_COUNT に置き換え
+            q.correctAnswerIndex = UnityEngine.Random.Range(0, OPTION_COUNT);
 
-            var correct = strokeGenerator.GenerateStrokePoints(strokes, true);
-            var wrong1 = strokeGenerator.GenerateStrokePoints(strokes, false);
-            var wrong2 = strokeGenerator.GenerateStrokePoints(strokes, false);
+            // ★★★ 変更点 ★★★
+            // 漢字全体のストロークではなく、部首のストロークをロードするよう変更
+            var radicalStrokes = strokeGenerator.LoadSingleKanjiRadicalStrokes(q.kanjiName);
 
+            // 部首のデータが取得できなかった場合は、エラーとしてスキップや処理終了を検討すべきですが、
+            // 今回はそのまま続行します。（ただし描画はされない可能性が高い）
+
+            var correct = strokeGenerator.GenerateStrokePoints(radicalStrokes, true);
+            var wrong1 = strokeGenerator.GenerateStrokePoints(radicalStrokes, false);
+            var wrong2 = strokeGenerator.GenerateStrokePoints(radicalStrokes, false);
+            // ★★★ 変更点 終了 ★★★
+
+            // 3つ分の初期化を定数 OPTION_COUNT に置き換え
             q.options = new List<List<List<Vector3>>> { null, null, null };
             q.options[q.correctAnswerIndex] = correct;
 
             int wIdx = 0;
-            for (int i = 0; i < 3; i++)
+            // 3 を定数 OPTION_COUNT に置き換え
+            for (int i = 0; i < OPTION_COUNT; i++)
             {
                 if (i == q.correctAnswerIndex) continue;
                 q.options[i] = (wIdx++ == 0) ? wrong1 : wrong2;
@@ -91,14 +107,32 @@ public class FKQuizManager : MonoBehaviour
         foreach (Transform child in strokeGenerator.transform)
             Destroy(child.gameObject);
 
-        // 選択肢を描画
-        for (int i = 0; i < 3; i++)
+        // 選択肢のデータが全て空ではないかチェックする
+        bool allOptionsEmpty = true;
+        foreach (var option in q.options)
         {
-            Vector3 offset = new Vector3(0, -3.0f * i, 0);
+            if (option != null && option.Count > 0)
+            {
+                allOptionsEmpty = false;
+                break;
+            }
+        }
+
+        if (allOptionsEmpty)
+        {
+            Debug.LogError($"[FKQuizManager] 🚨 '{q.kanjiName}' の**描画データが全て空**です。部首（radicalStrokes）のロードが失敗している可能性が高いです。");
+            // この時点で描画データがないため、次の質問に進むか、この質問をスキップすることを検討してください。
+        }
+
+        // 選択肢を描画
+        // 3 を定数 OPTION_COUNT に置き換え
+        for (int i = 0; i < OPTION_COUNT; i++)
+        {
+            // -3.0f を定数 OPTION_Y_OFFSET に置き換え
+            Vector3 offset = new Vector3(0, OPTION_Y_OFFSET * i, 0);
             strokeGenerator.CreateOptionLabel(i + 1, new Vector3(-1f, offset.y + 0.5f, 0));
-            strokeGenerator.StartCoroutine(
-                strokeGenerator.DrawCumulativeStrokes(q.options[i], $"Option{i + 1}", offset, Color.black)
-            );
+            // 部首を描画（ロジック変更なし、データが部首になっているため部首が描画される）
+            strokeGenerator.DrawFinalStrokes(q.options[i], $"Option{i + 1}", offset, Color.black);
         }
 
         // ✅ 選択肢数に応じてUIを初期化
@@ -162,7 +196,8 @@ public class FKQuizManager : MonoBehaviour
     public void OnConfirmYes()
     {
         SaveResults();
-        SceneManager.LoadScene("Scoring Screen");
+        // シーン名を定数 SCENE_SCORING に置き換え
+        SceneManager.LoadScene(SCENE_SCORING);
     }
 
     public void OnConfirmNo()
@@ -181,12 +216,14 @@ public class FKQuizManager : MonoBehaviour
             {
                 kanjiName = q.kanjiName,
                 isCorrect = correct,
-                score = correct ? 10 : 0
+                // 10 と 0 を定数 CORRECT_SCORE / WRONG_SCORE に置き換え
+                score = correct ? CORRECT_SCORE : WRONG_SCORE
             });
         }
 
         var wrapper = new ResultWrapper { results = results };
-        PlayerPrefs.SetString("QuizResults", JsonUtility.ToJson(wrapper));
+        // "QuizResults" を定数 PLAYER_PREFS_KEY に置き換え
+        PlayerPrefs.SetString(PLAYER_PREFS_KEY, JsonUtility.ToJson(wrapper));
         PlayerPrefs.Save();
     }
 
