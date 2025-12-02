@@ -17,10 +17,10 @@ public class FKStrokeImageGenerator : MonoBehaviour
     [Header("Drawing Settings")]
     [Tooltip("描画に使用するLineRendererのプレハブ")]
     [SerializeField] private LineRenderer lineRendererPrefab;
-    
+
     [Tooltip("SVG座標からUnityワールド座標への変換倍率")]
     [SerializeField] private float scaleFactor = 3.0f;
-    
+
     // LineRendererで共有するマテリアル
     private Material sharedMaterial;
     #endregion
@@ -71,7 +71,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
     {
         var path = MakeSingleKanjiStrokePath(kanji);
         // IDベースの抽出（後方互換性のため残存）または単純な全パス取得
-        return LoadFullKanjiSVG(path); 
+        return LoadFullKanjiSVG(path);
     }
 
     /// <summary>
@@ -127,11 +127,15 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// <summary>
     /// XPathを使用してSVG内の「部首(radical)」タグが付与されたグループを特定・抽出します。
     /// </summary>
+    /// <summary>
+    /// 【最終版】XPathを使わず、XMLノードを全探索して部首を特定・抽出します。
+    /// これにより名前空間や環境によるパースエラーを完全に回避します。
+    /// </summary>
     private List<List<Vector3>> LoadRadicalSVGByXPath(string path)
     {
         List<List<Vector3>> radicalStrokes = new List<List<Vector3>>();
 
-        // Windows/Mac間のパス区切り文字の違いを吸収
+        // パスの統一
         string unifiedPath = path.Replace('/', Path.DirectorySeparatorChar)
                                  .Replace('\\', Path.DirectorySeparatorChar);
 
@@ -143,64 +147,70 @@ public class FKStrokeImageGenerator : MonoBehaviour
 
         try
         {
-            // File.ReadAllTextを使用することで、排他制御等のトラブルを減らす
+            // XMLロード
             string xmlText = File.ReadAllText(unifiedPath);
             XmlDocument doc = new XmlDocument();
             doc.LoadXml(xmlText);
 
-            // 重要: KanjiVGなどのXMLには名前空間(xmlns)が含まれるため、NamespaceManagerが必要
-            XmlNamespaceManager nsmgr = new XmlNamespaceManager(doc.NameTable);
-            nsmgr.AddNamespace("kvg", "http://kanjivg.tagaini.net");
+            // 重複排除用セット
+            HashSet<string> uniqueStrokePaths = new HashSet<string>();
 
-            // --- 抽出ロジック 1: 名前空間付き属性検索 ---
-            // <g kvg:radical="general"> ... </g> を探す
-            XmlNode radicalGroup = doc.SelectSingleNode("//g[@kvg:radical='general']", nsmgr);
+            // --- ロジック 1: 全グループ(<g>)を走査して属性チェック (XPath不使用) ---
+            // 名前空間プレフィックスを無視して "g" タグを全て取得
+            XmlNodeList allGroups = doc.GetElementsByTagName("g");
 
-            if (radicalGroup != null)
+            foreach (XmlNode group in allGroups)
             {
-                // グループ内の全pathを取得
-                XmlNodeList paths = radicalGroup.SelectNodes(".//path");
-                foreach (XmlNode node in paths)
+                // グループの属性を全チェック
+                foreach (XmlAttribute attr in group.Attributes)
                 {
-                    if (node.Attributes["d"] != null)
-                        radicalStrokes.Add(ParsePath(node.Attributes["d"].Value));
+                    // 属性名が "radical" (または "kvg:radical") かつ、値が対象のものか
+                    // LocalNameを使うことで "kvg:" の有無に関わらず "radical" を判定可能
+                    if (attr.LocalName == "radical")
+                    {
+                        string val = attr.Value;
+                        if (val == "general" || val == "tradit" || val == "nelson")
+                        {
+                            // 部首グループ発見！
+                            // このグループ以下のすべての <path> を再帰的に取得
+                            CollectPathsRecursive(group, uniqueStrokePaths);
+                        }
+                    }
+                }
+            }
+
+            // --- ロジック 2: フォールバック (ID検索も全探索で行う) ---
+            if (uniqueStrokePaths.Count == 0)
+            {
+                Debug.LogWarning($"[SVG Loader] ファイル {Path.GetFileName(unifiedPath)} に部首属性が見つかりませんでした。ID検索を試行します。");
+
+                XmlNodeList allPaths = doc.GetElementsByTagName("path");
+                foreach (XmlNode pathNode in allPaths)
+                {
+                    var idAttr = pathNode.Attributes["id"];
+                    if (idAttr != null && idAttr.Value.Contains("-r"))
+                    {
+                        var dAttr = pathNode.Attributes["d"];
+                        if (dAttr != null)
+                        {
+                            uniqueStrokePaths.Add(dAttr.Value);
+                        }
+                    }
+                }
+            }
+
+            // 収集したストロークを変換してリストに追加
+            if (uniqueStrokePaths.Count > 0)
+            {
+                Debug.Log($"[SVG Loader] 部首ストローク抽出成功: {Path.GetFileName(unifiedPath)} ({uniqueStrokePaths.Count}本)");
+                foreach (var d in uniqueStrokePaths)
+                {
+                    radicalStrokes.Add(ParsePath(d));
                 }
             }
             else
             {
-                // --- 抽出ロジック 2: フォールバック (名前空間無視) ---
-                // 環境やXMLライブラリのバージョンによって名前空間の解決がうまくいかない場合への対策
-                // local-name() を使用して、属性名が 'radical' であるものを強制的に探す
-                
-                // XPath解説:
-                // //*[local-name()='g']           -> タグ名が 'g' の全要素
-                // [@*[local-name()='radical']     -> その属性名に 'radical' を持つものの中で
-                // ='general']                     -> 値が 'general' のもの
-                // /path                           -> その直下の path タグ
-                string finalXPath = "//*[local-name()='g'][@*[local-name()='radical']='general']//*[local-name()='path']";
-                
-                XmlNodeList paths = doc.SelectNodes(finalXPath);
-
-                if (paths.Count == 0)
-                {
-                    // --- 抽出ロジック 3: 古い形式への対応 (ID検索) ---
-                    // IDに '-r' (radicalの意) が含まれるパスを探す
-                    paths = doc.SelectNodes("//path[contains(@id, '-r')]");
-                }
-
-                if (paths != null && paths.Count > 0)
-                {
-                    Debug.Log($"[SVG Loader] フォールバックロジックで部首を抽出しました: {Path.GetFileName(unifiedPath)} ({paths.Count}本)");
-                    foreach (XmlNode node in paths)
-                    {
-                        if (node.Attributes["d"] != null)
-                            radicalStrokes.Add(ParsePath(node.Attributes["d"].Value));
-                    }
-                }
-                else
-                {
-                    Debug.LogError($"[SVG Loader] 部首データの抽出に失敗しました: {Path.GetFileName(unifiedPath)}");
-                }
+                Debug.LogError($"[SVG Loader] 部首データの抽出に失敗しました: {Path.GetFileName(unifiedPath)}");
             }
         }
         catch (Exception e)
@@ -209,6 +219,28 @@ public class FKStrokeImageGenerator : MonoBehaviour
         }
 
         return radicalStrokes;
+    }
+
+    /// <summary>
+    /// 指定ノード以下のすべての <path> タグの d属性を収集する再帰ヘルパー関数
+    /// </summary>
+    private void CollectPathsRecursive(XmlNode node, HashSet<string> collectedPaths)
+    {
+        // 現在のノードが path なら収集
+        if (node.Name == "path" || node.LocalName == "path")
+        {
+            var dAttr = node.Attributes["d"];
+            if (dAttr != null)
+            {
+                collectedPaths.Add(dAttr.Value);
+            }
+        }
+
+        // 子ノードを再帰的に探索
+        foreach (XmlNode child in node.ChildNodes)
+        {
+            CollectPathsRecursive(child, collectedPaths);
+        }
     }
 
     #endregion
@@ -330,7 +362,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
             lr.endWidth = 0.15f;
             lr.startColor = color;
             lr.endColor = color;
-            
+
             // マテリアル割り当て（メモリリーク防止のため共有マテリアルを使用）
             lr.material = sharedMaterial;
         }
@@ -388,7 +420,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
         {
             // コマンド(1文字)と引数(数字列)に分割
             MatchCollection matches = Regex.Matches(d, @"([MmLlHhVvCcSsZz])([^MmLlHhVvCcSsZz]*)");
-            
+
             Vector2 currentPos = Vector2.zero;
             Vector2 startPoint = Vector2.zero; // 'Z'コマンドで閉じる場合の戻り先
             Vector2 lastControlPoint = Vector2.zero; // 'S'コマンド用の制御点記憶
@@ -398,7 +430,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
             {
                 string command = match.Groups[1].Value;
                 string argsStr = match.Groups[2].Value.Trim();
-                
+
                 // 数値を抽出（負の符号や小数点を考慮）
                 List<float> args = new List<float>();
                 foreach (Match m in Regex.Matches(argsStr, @"-?\d+\.?\d*"))
@@ -413,8 +445,8 @@ public class FKStrokeImageGenerator : MonoBehaviour
                     case "m": // MoveTo (相対)
                         while (idx + 1 < args.Count)
                         {
-                            Vector2 p = (command == "M") 
-                                ? new Vector2(args[idx], args[idx + 1]) 
+                            Vector2 p = (command == "M")
+                                ? new Vector2(args[idx], args[idx + 1])
                                 : currentPos + new Vector2(args[idx], args[idx + 1]);
                             currentPos = p;
                             if (idx == 0) startPoint = currentPos;
@@ -427,8 +459,8 @@ public class FKStrokeImageGenerator : MonoBehaviour
                     case "l": // LineTo (相対)
                         while (idx + 1 < args.Count)
                         {
-                            Vector2 p = (command == "L") 
-                                ? new Vector2(args[idx], args[idx + 1]) 
+                            Vector2 p = (command == "L")
+                                ? new Vector2(args[idx], args[idx + 1])
                                 : currentPos + new Vector2(args[idx], args[idx + 1]);
                             points.Add(Normalize(currentPos));
                             points.Add(Normalize(p));
@@ -442,8 +474,8 @@ public class FKStrokeImageGenerator : MonoBehaviour
                     case "h":
                         while (idx < args.Count)
                         {
-                            Vector2 p = (command == "H") 
-                                ? new Vector2(args[idx], currentPos.y) 
+                            Vector2 p = (command == "H")
+                                ? new Vector2(args[idx], currentPos.y)
                                 : currentPos + new Vector2(args[idx], 0);
                             points.Add(Normalize(currentPos));
                             points.Add(Normalize(p));
@@ -457,8 +489,8 @@ public class FKStrokeImageGenerator : MonoBehaviour
                     case "v":
                         while (idx < args.Count)
                         {
-                            Vector2 p = (command == "V") 
-                                ? new Vector2(currentPos.x, args[idx]) 
+                            Vector2 p = (command == "V")
+                                ? new Vector2(currentPos.x, args[idx])
                                 : currentPos + new Vector2(0, args[idx]);
                             points.Add(Normalize(currentPos));
                             points.Add(Normalize(p));
@@ -475,9 +507,9 @@ public class FKStrokeImageGenerator : MonoBehaviour
                             Vector2 p1 = (command == "C") ? new Vector2(args[idx], args[idx + 1]) : currentPos + new Vector2(args[idx], args[idx + 1]);
                             Vector2 p2 = (command == "C") ? new Vector2(args[idx + 2], args[idx + 3]) : currentPos + new Vector2(args[idx + 2], args[idx + 3]);
                             Vector2 p3 = (command == "C") ? new Vector2(args[idx + 4], args[idx + 5]) : currentPos + new Vector2(args[idx + 4], args[idx + 5]);
-                            
+
                             points.AddRange(SampleBezier(currentPos, p1, p2, p3));
-                            
+
                             currentPos = p3;
                             lastControlPoint = p2;
                             lastControlPointSet = true;
@@ -493,9 +525,9 @@ public class FKStrokeImageGenerator : MonoBehaviour
                             Vector2 p1 = lastControlPointSet ? 2 * currentPos - lastControlPoint : currentPos;
                             Vector2 p2 = (command == "S") ? new Vector2(args[idx], args[idx + 1]) : currentPos + new Vector2(args[idx], args[idx + 1]);
                             Vector2 p3 = (command == "S") ? new Vector2(args[idx + 2], args[idx + 3]) : currentPos + new Vector2(args[idx + 2], args[idx + 3]);
-                            
+
                             points.AddRange(SampleBezier(currentPos, p1, p2, p3));
-                            
+
                             currentPos = p3;
                             lastControlPoint = p2;
                             lastControlPointSet = true;
