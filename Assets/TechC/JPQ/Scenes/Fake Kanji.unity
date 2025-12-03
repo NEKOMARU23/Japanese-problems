@@ -940,6 +940,7 @@ MonoBehaviour:
     correctAnswerIndex: 0
     userSelectedAnswerIndex: 0
     isAnswered: 0
+    extraKanjiNames: []
   currentIndex: 0
   strokeGenerator: {fileID: 555854842}
   uiManager: {fileID: 1037515175}

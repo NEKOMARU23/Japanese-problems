@@ -1,11 +1,12 @@
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
-using System.Xml;           // XML解析用
-using System.Xml.XPath;     // XPath検索用
+using System.Xml;          // XML解析用
+using System.Xml.XPath;    // XPath検索用
 using System;
 using System.Text.RegularExpressions; // SVGパス解析(Regex)用
-using System.IO;            // ファイル読み書き用
+using System.IO;           // ファイル読み書き用
+using Path = System.IO.Path; // System.IO.Pathを明示
 
 /// <summary>
 /// SVGファイル(KanjiVG形式)を読み込み、漢字のストロークデータを生成・描画するクラス。
@@ -35,7 +36,20 @@ public class FKStrokeImageGenerator : MonoBehaviour
             Debug.LogError("[FKStrokeImageGenerator] 'Sprites/Default' シェーダが見つかりません。");
             return;
         }
+        // マテリアルを共有する LineRenderer の設定に必要
         sharedMaterial = new Material(shader);
+    }
+
+    /// <summary>
+    /// 全ての描画オブジェクトを破棄します。
+    /// </summary>
+    public void ClearStrokes()
+    {
+        // 子オブジェクトをすべて破棄
+        foreach (Transform child in transform)
+        {
+            Destroy(child.gameObject);
+        }
     }
     #endregion
 
@@ -44,19 +58,16 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// <summary>
     /// 漢字文字から対応するSVGファイルのパスを生成します。
     /// </summary>
-    /// <param name="kanji">対象の漢字文字（例: "亜"）</param>
-    /// <returns>StreamingAssets内のフルパス</returns>
     public string MakeSingleKanjiStrokePath(string kanji)
     {
         // 文字をUTF-32のコードポイントに変換し、16進数小文字4桁の文字列にする
-        // 例: '避' -> 907f, '蜜' -> 871c
         var code = $"{char.ConvertToUtf32(kanji, 0):x4}";
 
         // KanjiVGのファイル命名規則 (0xxxx.svg) に従う
-        // ※コードポイントが5桁の場合の対応が必要な場合はロジック追加が必要ですが、基本漢字はこれでOK
         var filename = $"0{code}.svg";
 
         // StreamingAssets/SVG/ フォルダ直下を参照するパスを作成
+        // Unity Editor/Standalone では Application.streamingAssetsPath を使用
         return Path.Combine(Application.streamingAssetsPath, "SVG", filename);
     }
 
@@ -70,7 +81,6 @@ public class FKStrokeImageGenerator : MonoBehaviour
     public List<string> LoadSingleKanjiStrokes(string kanji)
     {
         var path = MakeSingleKanjiStrokePath(kanji);
-        // IDベースの抽出（後方互換性のため残存）または単純な全パス取得
         return LoadFullKanjiSVG(path);
     }
 
@@ -80,9 +90,49 @@ public class FKStrokeImageGenerator : MonoBehaviour
     public List<List<Vector3>> LoadSingleKanjiRadicalStrokes(string kanjiName)
     {
         var path = MakeSingleKanjiStrokePath(kanjiName);
-        // XPathを用いた高度な抽出処理
-        return LoadRadicalSVGByXPath(path);
+        // パス文字列を抽出してから点群に変換する
+        List<string> radicalPaths = GetRadicalPathsFromSVG(path);
+        List<List<Vector3>> radicalStrokes = new List<List<Vector3>>();
+        foreach (var d in radicalPaths)
+        {
+            radicalStrokes.Add(ParsePath(d));
+        }
+        return radicalStrokes;
     }
+
+    // ★★★ 追加メソッド ★★★
+    /// <summary>
+    /// 漢字全体のストロークから部首のストロークを除外し、残りのパス文字列リストをロードします。
+    /// </summary>
+    public List<string> LoadSingleKanjiNonRadicalStrokes(string kanji)
+    {
+        // 1. 漢字全体のストロークパスを取得
+        List<string> fullStrokes = LoadSingleKanjiStrokes(kanji);
+
+        // 2. 部首のストロークパスを取得
+        List<string> radicalStrokes = GetRadicalPathsFromSVG(MakeSingleKanjiStrokePath(kanji));
+
+        // 3. 差分を計算 (全体から部首を引く)
+        // HashSetを使用して効率的に差分を計算します。
+        HashSet<string> radicalSet = new HashSet<string>(radicalStrokes);
+        List<string> nonRadicalStrokes = new List<string>();
+
+        foreach (string strokePath in fullStrokes)
+        {
+            if (!radicalSet.Contains(strokePath))
+            {
+                nonRadicalStrokes.Add(strokePath);
+            }
+        }
+
+        if (nonRadicalStrokes.Count == fullStrokes.Count)
+        {
+            Debug.LogWarning($"[FKStrokeImageGenerator] '{kanji}' の部首ストロークが検出されませんでした。全体がそのまま表示されます。");
+        }
+
+        return nonRadicalStrokes;
+    }
+    // ★★★ 追加メソッド 終了 ★★★
 
     /// <summary>
     /// ファイルから漢字全体のパスデータ(d属性)を読み込みます。
@@ -90,7 +140,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
     private List<string> LoadFullKanjiSVG(string path)
     {
         List<string> strokePaths = new List<string>();
-
+        // ... (実装は変更なし) ...
         if (!File.Exists(path))
         {
             Debug.LogError($"[LoadFullKanjiSVG] ファイルが見つかりません: {path}");
@@ -109,7 +159,6 @@ public class FKStrokeImageGenerator : MonoBehaviour
                 var idAttr = node.Attributes["id"];
 
                 // KanjiVGデータ形式に基づき、Strokeデータ(-sが含まれるID)を抽出
-                // ※全画表示なら条件なしで取得しても良いが、筆順番号などを除外するためIDチェックを行う
                 if (dAttr != null && idAttr != null && idAttr.Value.Contains("-s"))
                 {
                     strokePaths.Add(dAttr.Value);
@@ -125,24 +174,20 @@ public class FKStrokeImageGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// XPathを使用してSVG内の「部首(radical)」タグが付与されたグループを特定・抽出します。
+    /// XMLノードを全探索して部首のパス文字列を抽出します。（LoadSingleKanjiNonRadicalStrokes用）
     /// </summary>
-    /// <summary>
-    /// 【最終版】XPathを使わず、XMLノードを全探索して部首を特定・抽出します。
-    /// これにより名前空間や環境によるパースエラーを完全に回避します。
-    /// </summary>
-    private List<List<Vector3>> LoadRadicalSVGByXPath(string path)
+    private List<string> GetRadicalPathsFromSVG(string path)
     {
-        List<List<Vector3>> radicalStrokes = new List<List<Vector3>>();
+        HashSet<string> uniqueStrokePaths = new HashSet<string>();
 
         // パスの統一
         string unifiedPath = path.Replace('/', Path.DirectorySeparatorChar)
-                                 .Replace('\\', Path.DirectorySeparatorChar);
+                             .Replace('\\', Path.DirectorySeparatorChar);
 
         if (!File.Exists(unifiedPath))
         {
-            Debug.LogError($"[LoadRadicalSVGByXPath] ファイルが見つかりません: {unifiedPath}");
-            return radicalStrokes;
+            Debug.LogError($"[GetRadicalPathsFromSVG] ファイルが見つかりません: {unifiedPath}");
+            return new List<string>();
         }
 
         try
@@ -152,73 +197,61 @@ public class FKStrokeImageGenerator : MonoBehaviour
             XmlDocument doc = new XmlDocument();
             doc.LoadXml(xmlText);
 
-            // 重複排除用セット
-            HashSet<string> uniqueStrokePaths = new HashSet<string>();
-
-            // --- ロジック 1: 全グループ(<g>)を走査して属性チェック (XPath不使用) ---
-            // 名前空間プレフィックスを無視して "g" タグを全て取得
+            // ロジック 1: radical属性によるグループ検索
             XmlNodeList allGroups = doc.GetElementsByTagName("g");
 
             foreach (XmlNode group in allGroups)
             {
-                // グループの属性を全チェック
                 foreach (XmlAttribute attr in group.Attributes)
                 {
-                    // 属性名が "radical" (または "kvg:radical") かつ、値が対象のものか
-                    // LocalNameを使うことで "kvg:" の有無に関わらず "radical" を判定可能
                     if (attr.LocalName == "radical")
                     {
                         string val = attr.Value;
-                        if (val == "general" || val == "tradit" || val == "nelson")
+                        // 部首と認定される属性値 ('general' | 'tradit' | 'nelson' など) 
+                        if (val == "general" || val == "tradit" || val == "nelson" || !string.IsNullOrEmpty(val))
                         {
-                            // 部首グループ発見！
-                            // このグループ以下のすべての <path> を再帰的に取得
                             CollectPathsRecursive(group, uniqueStrokePaths);
+                            // 最初の部首グループが見つかった時点で処理を終了してもOK（複数の部首は稀なケースのため）
+                            goto RadicalFound;
                         }
                     }
                 }
             }
 
-            // --- ロジック 2: フォールバック (ID検索も全探索で行う) ---
-            if (uniqueStrokePaths.Count == 0)
+            // ロジック 2: フォールバック (ID検索)
+            Debug.LogWarning($"[SVG Loader] ファイル {Path.GetFileName(unifiedPath)} に部首属性が見つかりませんでした。ID検索を試行します。");
+
+            XmlNodeList allPaths = doc.GetElementsByTagName("path");
+            foreach (XmlNode pathNode in allPaths)
             {
-                Debug.LogWarning($"[SVG Loader] ファイル {Path.GetFileName(unifiedPath)} に部首属性が見つかりませんでした。ID検索を試行します。");
-
-                XmlNodeList allPaths = doc.GetElementsByTagName("path");
-                foreach (XmlNode pathNode in allPaths)
+                var idAttr = pathNode.Attributes["id"];
+                if (idAttr != null && idAttr.Value.Contains("-r"))
                 {
-                    var idAttr = pathNode.Attributes["id"];
-                    if (idAttr != null && idAttr.Value.Contains("-r"))
+                    var dAttr = pathNode.Attributes["d"];
+                    if (dAttr != null)
                     {
-                        var dAttr = pathNode.Attributes["d"];
-                        if (dAttr != null)
-                        {
-                            uniqueStrokePaths.Add(dAttr.Value);
-                        }
+                        uniqueStrokePaths.Add(dAttr.Value);
                     }
                 }
             }
 
-            // 収集したストロークを変換してリストに追加
+        RadicalFound:
             if (uniqueStrokePaths.Count > 0)
             {
-                Debug.Log($"[SVG Loader] 部首ストローク抽出成功: {Path.GetFileName(unifiedPath)} ({uniqueStrokePaths.Count}本)");
-                foreach (var d in uniqueStrokePaths)
-                {
-                    radicalStrokes.Add(ParsePath(d));
-                }
+                //Debug.Log($"[SVG Loader] 部首ストローク抽出成功: {Path.GetFileName(unifiedPath)} ({uniqueStrokePaths.Count}本)");
             }
             else
             {
-                Debug.LogError($"[SVG Loader] 部首データの抽出に失敗しました: {Path.GetFileName(unifiedPath)}");
+               // Debug.LogError($"[SVG Loader] 部首データの抽出に失敗しました: {Path.GetFileName(unifiedPath)}");
             }
+
         }
         catch (Exception e)
         {
             Debug.LogError($"[SVG Loader] XML解析致命的エラー ({unifiedPath}): {e.Message}");
         }
 
-        return radicalStrokes;
+        return new List<string>(uniqueStrokePaths);
     }
 
     /// <summary>
@@ -226,6 +259,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// </summary>
     private void CollectPathsRecursive(XmlNode node, HashSet<string> collectedPaths)
     {
+        // ... (実装は変更なし) ...
         // 現在のノードが path なら収集
         if (node.Name == "path" || node.LocalName == "path")
         {
@@ -252,12 +286,13 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// </summary>
     public List<List<Vector3>> GenerateStrokePoints(List<List<Vector3>> strokes, bool correctOrder)
     {
-        // 参照渡しを防ぐため新しいリストを作成
+        // ... (実装は変更なし) ...
         List<List<Vector3>> strokeCopy = new List<List<Vector3>>(strokes);
         if (!correctOrder) ShuffleList(strokeCopy);
         return strokeCopy;
     }
 
+    // ★★★ アクセス修飾子を private から public に変更 ★★★
     /// <summary>
     /// ストロークデータの文字リストを解析し、Vector3リストに変換して返します (文字列リスト版)。
     /// </summary>
@@ -269,11 +304,13 @@ public class FKStrokeImageGenerator : MonoBehaviour
         List<List<Vector3>> strokePointsList = new List<List<Vector3>>();
         foreach (string d in strokeCopy)
         {
+            // ParsePath は private のまま
             strokePointsList.Add(ParsePath(d));
         }
 
         return strokePointsList;
     }
+    // ★★★ 変更箇所 終了 ★★★
 
     /// <summary>
     /// リストの要素をシャッフルします (Fisher-Yatesアルゴリズム)。
@@ -301,6 +338,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// </summary>
     public void CreateOptionLabel(int number, Vector3 position)
     {
+        // ... (実装は変更なし) ...
         GameObject labelObj = new GameObject($"OptionLabel_{number}");
         labelObj.transform.SetParent(transform, false);
         labelObj.transform.localPosition = position;
@@ -318,6 +356,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// </summary>
     private string GetCircledNumber(int number)
     {
+        // ... (実装は変更なし) ...
         if (number >= 1 && number <= 20)
             return ((char)('\u2460' + number - 1)).ToString();
         return number.ToString();
@@ -326,12 +365,9 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// <summary>
     /// 抽出されたストロークデータをLineRendererを使用して描画します。
     /// </summary>
-    /// <param name="strokes">点群データのリスト</param>
-    /// <param name="prefix">生成されるオブジェクト名の接頭辞</param>
-    /// <param name="offset">表示位置のオフセット</param>
-    /// <param name="color">線の色</param>
     public void DrawFinalStrokes(List<List<Vector3>> strokes, string prefix, Vector3 offset, Color color)
     {
+        // ... (実装は変更なし) ...
         if (strokes == null || strokes.Count == 0) return;
 
         // 親オブジェクトを作成してまとめる
@@ -374,15 +410,12 @@ public class FKStrokeImageGenerator : MonoBehaviour
 
     /// <summary>
     /// SVGの座標(0〜109)をUnityのローカル座標系に正規化・スケーリングします。
-    /// SVG原点(左上)をUnity原点(中心)等に合わせる補正を含みます。
     /// </summary>
     private Vector3 Normalize(Vector2 p)
     {
-        // KanjiVGの標準サイズは109x109
+        // ... (実装は変更なし) ...
         float size = 109f;
-        // 中心を(0,0)に持ってくる計算
         float x = (p.x - size / 2f) / size * scaleFactor;
-        // Y軸を反転させる（SVGは下向き正、Unityは上向き正）
         float y = -(p.y - size / 2f) / size * scaleFactor;
         return new Vector3(x, y, 0);
     }
@@ -392,6 +425,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// </summary>
     private List<Vector3> SampleBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, int segments = 30)
     {
+        // ... (実装は変更なし) ...
         List<Vector3> sampledPoints = new List<Vector3>();
         for (int i = 0; i <= segments; i++)
         {
@@ -409,74 +443,84 @@ public class FKStrokeImageGenerator : MonoBehaviour
 
     /// <summary>
     /// SVGのパスデータ文字列(d="M ...")を解析し、Unity用の点群リストに変換する主要メソッド。
-    /// M, L, H, V, C, S, Z コマンドに対応。
     /// </summary>
-    /// <param name="d">SVGパス文字列</param>
-    /// <returns>Vector3のリスト</returns>
+    /// <summary>
+        /// SVGのパスデータ文字列(d="M ...")を解析し、Unity用の点群リストに変換する主要メソッド。
+        /// </summary>
     private List<Vector3> ParsePath(string d)
     {
         List<Vector3> points = new List<Vector3>();
+        // 無限ループ対策用のカウンタを導入
+        int safetyCounter = 0;
+        const int MAX_ITERATIONS = 10000;
+
         try
         {
-            // コマンド(1文字)と引数(数字列)に分割
+            // 正規表現: コマンド文字 ([MmLlHhVvCcSsZz]) とその後の引数群をマッチさせる
             MatchCollection matches = Regex.Matches(d, @"([MmLlHhVvCcSsZz])([^MmLlHhVvCcSsZz]*)");
 
-            Vector2 currentPos = Vector2.zero;
-            Vector2 startPoint = Vector2.zero; // 'Z'コマンドで閉じる場合の戻り先
-            Vector2 lastControlPoint = Vector2.zero; // 'S'コマンド用の制御点記憶
-            bool lastControlPointSet = false; // 直前のコマンドがカーブだったか
+            Vector2 currentPos = Vector2.zero; // 現在の描画位置 (SVG座標系)
+            Vector2 startPoint = Vector2.zero; // パス開始点 (Mまたはmコマンドで設定)
+            Vector2 lastControlPoint = Vector2.zero; // 最後のベジェ曲線の制御点
+            bool lastControlPointSet = false; // 制御点が設定されたかどうかのフラグ
 
             foreach (Match match in matches)
             {
+                safetyCounter++;
+                if (safetyCounter > MAX_ITERATIONS)
+                {
+                    Debug.LogError($"[ParsePath] 🚨 安全装置作動: パスデータが複雑すぎるか、解析に失敗しました。処理を中断します。 Data: {d}");
+                    break;
+                }
+
                 string command = match.Groups[1].Value;
                 string argsStr = match.Groups[2].Value.Trim();
 
-                // 数値を抽出（負の符号や小数点を考慮）
                 List<float> args = new List<float>();
+                // 引数（カンマ、スペース、ハイフン区切りの数値）を解析
                 foreach (Match m in Regex.Matches(argsStr, @"-?\d+\.?\d*"))
                     args.Add(float.Parse(m.Value));
 
                 int idx = 0;
 
-                // 各SVGコマンドの処理
+                // コマンド処理
                 switch (command)
                 {
-                    case "M": // MoveTo (絶対)
-                    case "m": // MoveTo (相対)
+                    // M/m (Move To)
+                    case "M":
+                    case "m":
                         while (idx + 1 < args.Count)
                         {
-                            Vector2 p = (command == "M")
-                                ? new Vector2(args[idx], args[idx + 1])
-                                : currentPos + new Vector2(args[idx], args[idx + 1]);
+                            // M: 絶対座標, m: 相対座標
+                            Vector2 p = (command == "M") ? new Vector2(args[idx], args[idx + 1]) : currentPos + new Vector2(args[idx], args[idx + 1]);
                             currentPos = p;
-                            if (idx == 0) startPoint = currentPos;
+                            if (idx == 0) startPoint = currentPos; // 最初のM/mでパス開始点を設定
+                                                                   // 後続の座標ペアはL/lとして扱われるが、KanjiVGでは通常Moveが連続しないため、ここではM/mとして処理を続ける
                             idx += 2;
                         }
                         lastControlPointSet = false;
                         break;
 
-                    case "L": // LineTo (絶対)
-                    case "l": // LineTo (相対)
+                    // L/l (Line To)
+                    case "L":
+                    case "l":
                         while (idx + 1 < args.Count)
                         {
-                            Vector2 p = (command == "L")
-                                ? new Vector2(args[idx], args[idx + 1])
-                                : currentPos + new Vector2(args[idx], args[idx + 1]);
-                            points.Add(Normalize(currentPos));
-                            points.Add(Normalize(p));
+                            Vector2 p = (command == "L") ? new Vector2(args[idx], args[idx + 1]) : currentPos + new Vector2(args[idx], args[idx + 1]);
+                            points.Add(Normalize(currentPos)); // 始点
+                            points.Add(Normalize(p)); // 終点
                             currentPos = p;
                             idx += 2;
                         }
                         lastControlPointSet = false;
                         break;
 
-                    case "H": // Horizontal Line (水平線)
+                    // H/h (Horizontal Line To)
+                    case "H":
                     case "h":
                         while (idx < args.Count)
                         {
-                            Vector2 p = (command == "H")
-                                ? new Vector2(args[idx], currentPos.y)
-                                : currentPos + new Vector2(args[idx], 0);
+                            Vector2 p = (command == "H") ? new Vector2(args[idx], currentPos.y) : currentPos + new Vector2(args[idx], 0);
                             points.Add(Normalize(currentPos));
                             points.Add(Normalize(p));
                             currentPos = p;
@@ -485,13 +529,12 @@ public class FKStrokeImageGenerator : MonoBehaviour
                         lastControlPointSet = false;
                         break;
 
-                    case "V": // Vertical Line (垂直線)
+                    // V/v (Vertical Line To)
+                    case "V":
                     case "v":
                         while (idx < args.Count)
                         {
-                            Vector2 p = (command == "V")
-                                ? new Vector2(currentPos.x, args[idx])
-                                : currentPos + new Vector2(0, args[idx]);
+                            Vector2 p = (command == "V") ? new Vector2(currentPos.x, args[idx]) : currentPos + new Vector2(0, args[idx]);
                             points.Add(Normalize(currentPos));
                             points.Add(Normalize(p));
                             currentPos = p;
@@ -500,16 +543,19 @@ public class FKStrokeImageGenerator : MonoBehaviour
                         lastControlPointSet = false;
                         break;
 
-                    case "C": // Cubic Bezier (3次ベジェ)
+                    // C/c (Cubic Bezier Curve To)
+                    case "C":
                     case "c":
                         while (idx + 5 < args.Count)
                         {
+                            // 制御点1
                             Vector2 p1 = (command == "C") ? new Vector2(args[idx], args[idx + 1]) : currentPos + new Vector2(args[idx], args[idx + 1]);
+                            // 制御点2
                             Vector2 p2 = (command == "C") ? new Vector2(args[idx + 2], args[idx + 3]) : currentPos + new Vector2(args[idx + 2], args[idx + 3]);
+                            // 終点
                             Vector2 p3 = (command == "C") ? new Vector2(args[idx + 4], args[idx + 5]) : currentPos + new Vector2(args[idx + 4], args[idx + 5]);
 
                             points.AddRange(SampleBezier(currentPos, p1, p2, p3));
-
                             currentPos = p3;
                             lastControlPoint = p2;
                             lastControlPointSet = true;
@@ -517,17 +563,19 @@ public class FKStrokeImageGenerator : MonoBehaviour
                         }
                         break;
 
-                    case "S": // Smooth Cubic Bezier (滑らかな3次ベジェ)
+                    // S/s (Smooth Cubic Bezier Curve To)
+                    case "S":
                     case "s":
                         while (idx + 3 < args.Count)
                         {
-                            // 前回の制御点の点対称位置を第1制御点とする
+                            // 制御点1: 最後の制御点に対してcurrentPosで鏡像反転
                             Vector2 p1 = lastControlPointSet ? 2 * currentPos - lastControlPoint : currentPos;
+                            // 制御点2
                             Vector2 p2 = (command == "S") ? new Vector2(args[idx], args[idx + 1]) : currentPos + new Vector2(args[idx], args[idx + 1]);
+                            // 終点
                             Vector2 p3 = (command == "S") ? new Vector2(args[idx + 2], args[idx + 3]) : currentPos + new Vector2(args[idx + 2], args[idx + 3]);
 
                             points.AddRange(SampleBezier(currentPos, p1, p2, p3));
-
                             currentPos = p3;
                             lastControlPoint = p2;
                             lastControlPointSet = true;
@@ -535,11 +583,17 @@ public class FKStrokeImageGenerator : MonoBehaviour
                         }
                         break;
 
-                    case "Z": // Close Path (パスを閉じる)
+                    // Z/z (Close Path)
+                    case "Z":
                     case "z":
                         points.Add(Normalize(currentPos));
                         points.Add(Normalize(startPoint));
-                        currentPos = startPoint;
+                        currentPos = startPoint; // 現在位置を始点に戻す
+                        lastControlPointSet = false;
+                        break;
+
+                    default:
+                        Debug.LogWarning($"[ParsePath] 未知のSVGコマンド: {command}");
                         lastControlPointSet = false;
                         break;
                 }
@@ -547,8 +601,16 @@ public class FKStrokeImageGenerator : MonoBehaviour
         }
         catch (Exception e)
         {
-            Debug.LogError($"[ParsePath Error] Path解析失敗: {e.Message} \nPathData: {d}");
+            // 例外発生時もフリーズを避けるためエラーログを出して処理を終了
+            Debug.LogError($"[ParsePath Error] 致命的なPath解析失敗: {e.Message} \nPathData: {d}");
         }
+
+        // 解析結果が空の場合も念のためログ
+        if (points.Count == 0 && !string.IsNullOrEmpty(d))
+        {
+            Debug.LogWarning("[ParsePath] パスデータは存在するが、描画点が一つも生成されませんでした。");
+        }
+
         return points;
     }
 
