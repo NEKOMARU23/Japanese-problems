@@ -945,6 +945,7 @@ MonoBehaviour:
   strokeGenerator: {fileID: 555854842}
   uiManager: {fileID: 1037515175}
   answerOptionUI: {fileID: 295896488}
+  synthesizer: {fileID: 1771489147}
 --- !u!1 &1307891447
 GameObject:
   m_ObjectHideFlags: 0
@@ -1124,6 +1125,52 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c0e5a3468cdb21848abb02107bc2ea00, type: 3}
+--- !u!1 &1771489146
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1771489148}
+  - component: {fileID: 1771489147}
+  m_Layer: 0
+  m_Name: FKSynthesizer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1771489147
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771489146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0234042df948be458b83b1278cfaa7e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FKSynthesizer
+  strokeGenerator: {fileID: 555854842}
+  padding: 0.5
+--- !u!4 &1771489148
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771489146}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -150.34398, y: -192.73094, z: 151.98203}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1851103060
 GameObject:
   m_ObjectHideFlags: 0
@@ -1291,3 +1338,4 @@ SceneRoots:
   - {fileID: 594137626}
   - {fileID: 1552558529}
   - {fileID: 1307891449}
+  - {fileID: 1771489148}

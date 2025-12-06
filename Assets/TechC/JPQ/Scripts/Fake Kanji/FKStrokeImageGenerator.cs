@@ -404,6 +404,9 @@ public class FKStrokeImageGenerator : MonoBehaviour
         }
     }
 
+
+    
+
     #endregion
 
     #region 5. SVG Parsing Logic (SVGパス解析・数学処理)

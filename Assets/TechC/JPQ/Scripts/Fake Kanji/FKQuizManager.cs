@@ -29,6 +29,7 @@ public class FKQuizManager : MonoBehaviour
         public int correctAnswerIndex = -1;
         public int userSelectedAnswerIndex = -1;
         public bool isAnswered = false;
+        // 合成漢字クイズでは options は使用しませんが、互換性のために残します
         public List<List<List<Vector3>>> options = new List<List<List<Vector3>>>();
         public List<string> extraKanjiNames = new List<string>(); // 起動時に抽選結果が保存される
     }
@@ -38,10 +39,12 @@ public class FKQuizManager : MonoBehaviour
     public int currentIndex = 0;
 
     [Header("References")]
-    // NOTE: これらのクラスは外部で定義されている必要があります
     public FKStrokeImageGenerator strokeGenerator;
     public FKUIManager uiManager;
     public FKAnswerOptionUI_Toggle answerOptionUI;
+
+    // ★★★ シンセサイザーへの参照 ★★★
+    public FKSynthesizer synthesizer;
 
     void Start()
     {
@@ -68,19 +71,18 @@ public class FKQuizManager : MonoBehaviour
     /// リソースから漢字リストをロードし、各問題に補助漢字を一度だけ抽選して永続化します。
     /// </summary>
     void LoadQuestions()
-{
-    var textAsset = Resources.Load<TextAsset>(KANJI_DATA_RESOURCE_NAME);
-    questions = new List<Question>();
-
-    // 1. 全漢字をquestionsにロード
-    foreach (var line in textAsset.text.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries))
     {
-        if (!string.IsNullOrWhiteSpace(line))
-            questions.Add(new Question { kanjiName = line.Trim() });
-    }
+        var textAsset = Resources.Load<TextAsset>(KANJI_DATA_RESOURCE_NAME);
+        questions = new List<Question>();
 
-// 2. 「補助漢字として使える候補リスト」を【1回だけ】作成する
-        // これにより、ロード処理は漢字の総数回（例:1000回）で済みます。
+        // 1. 全漢字をquestionsにロード
+        foreach (var line in textAsset.text.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+                questions.Add(new Question { kanjiName = line.Trim() });
+        }
+
+        // 2. 「補助漢字として使える候補リスト」を【1回だけ】作成する
         var validExtraCandidates = new List<string>();
 
         foreach (var q in questions)
@@ -96,7 +98,7 @@ public class FKQuizManager : MonoBehaviour
         // 3. 各問題に対して、作成済みの候補リストから抽選する
         foreach (var currentQ in questions)
         {
-            // 自分自身以外の候補リストを作成（高速化のため、ここではストロークチェックをしない）
+            // 自分自身以外の候補リストを作成
             var tempCandidates = new List<string>(validExtraCandidates);
             tempCandidates.Remove(currentQ.kanjiName); // 自分自身を除外
 
@@ -110,9 +112,11 @@ public class FKQuizManager : MonoBehaviour
                 currentQ.extraKanjiNames.Add(tempCandidates[j]);
             }
         }
-        // --- ★★★ 修正ここまで ★★★ ---
     }
 
+    /// <summary>
+    /// 現在の問題を描画し、選択肢を生成します。
+    /// </summary>
     void ShowQuestion(int index)
     {
         // 1. 問題データの取得
@@ -121,59 +125,50 @@ public class FKQuizManager : MonoBehaviour
         // 2. 選択肢データの作成（初回のみ）
         if (q.options.Count == 0)
         {
-            q.correctAnswerIndex = UnityEngine.Random.Range(0, OPTION_COUNT);
-
-            // ロードはFKStrokeImageGeneratorに任せる
-            var radicalStrokes = strokeGenerator.LoadSingleKanjiRadicalStrokes(q.kanjiName);
-
-            // 正解（筆順通り）と不正解（筆順シャッフル）のデータを作成
-            var correct = strokeGenerator.GenerateStrokePoints(radicalStrokes, true);
-            var wrong1 = strokeGenerator.GenerateStrokePoints(radicalStrokes, false);
-            var wrong2 = strokeGenerator.GenerateStrokePoints(radicalStrokes, false);
-
-            q.options = new List<List<List<Vector3>>>();
-            for (int i = 0; i < OPTION_COUNT; i++) q.options.Add(null);
-
-            q.options[q.correctAnswerIndex] = correct;
-
-            int wIdx = 0;
-            for (int i = 0; i < OPTION_COUNT; i++)
-            {
-                if (i == q.correctAnswerIndex) continue;
-                q.options[i] = (wIdx++ == 0) ? wrong1 : wrong2;
-            }
+            // ★ 筆順クイズの選択肢生成ロジックは削除されました
         }
 
         // 3. 描画クリア
         strokeGenerator.ClearStrokes();
 
-        // 4. エラーチェック
-        bool allOptionsEmpty = true;
-        foreach (var option in q.options)
+        // 以前作成された合成漢字のホルダーを削除（重なり防止）
+        ClearSynthesizedHolders();
+
+        // 4. エラーチェック (補助漢字の抽選数チェックに置き換え)
+        if (q.extraKanjiNames.Count < OPTION_COUNT)
         {
-            if (option != null && option.Count > 0)
-            {
-                allOptionsEmpty = false;
-                break;
-            }
+            Debug.LogError($"[FKQuizManager] 補助漢字の抽選数({q.extraKanjiNames.Count})が不足しています。クイズを続行できません。");
+            return;
         }
 
-        if (allOptionsEmpty)
+        // q.options を使用しないため、ここで正解インデックスを決定します。
+        if (q.correctAnswerIndex == -1)
         {
-            Debug.LogError($"[FKQuizManager] 🚨 '{q.kanjiName}' の**描画データが全て空**です。部首（radicalStrokes）のロードが失敗している可能性が高いです。");
+            q.correctAnswerIndex = UnityEngine.Random.Range(0, OPTION_COUNT);
         }
 
-        // 5. 選択肢を描画
+        // 5. 選択肢を描画（合成漢字の描画）
         for (int i = 0; i < OPTION_COUNT; i++)
         {
+            string extraKanji = q.extraKanjiNames[i];
+
+            // 描画位置を計算（従来の選択肢の位置を使用）
             Vector3 offset = new Vector3(0, OPTION_Y_OFFSET * i, 0);
 
-            strokeGenerator.CreateOptionLabel(i + 1, new Vector3(-1f, offset.y + 0.5f, 0));
-            strokeGenerator.DrawFinalStrokes(q.options[i], $"Option{i + 1}", offset, Color.black);
+            // 1. 位置決め用の親オブジェクト（ホルダー）を作成
+            GameObject holder = new GameObject($"OptionHolder_{i}");
+            holder.transform.SetParent(this.transform, false);
+            holder.transform.localPosition = offset;
+
+            // 2. FKSynthesizerを使って合成漢字を描画し、ラベルも内部で描画させる
+            // 選択肢インデックス i を渡す
+            synthesizer.DrawSynthesizedKanji(q.kanjiName, extraKanji, holder.transform, i);
+
+            // 3. 選択肢のラベル(①, ②, ③)を描画するコードはFKSynthesizerに移動したため、この行は不要です。
         }
 
         // 6. UIの初期化と状態復元
-        answerOptionUI.Initialize(this, q.options.Count);
+        answerOptionUI.Initialize(this, OPTION_COUNT);
 
         if (q.userSelectedAnswerIndex != -1)
             answerOptionUI.SetSelectedIndex(q.userSelectedAnswerIndex);
@@ -182,58 +177,41 @@ public class FKQuizManager : MonoBehaviour
 
         uiManager.ShowQuestionUI(q.kanjiName, q.isAnswered, q.userSelectedAnswerIndex);
 
-        // 7. 補助漢字（非部首部分）の描画 - 起動時に抽選された固定データを使用
-        DisplayExtraKanjis(q.kanjiName, OPTION_COUNT);
+        // 7. 補助漢字（合成漢字）の描画
+        // ★ 古い DisplayExtraKanjis の呼び出しは削除されました
     }
+    
+    // ------------------------------------------------------------------
+    // --- ヘルパーメソッド ---
+    // ------------------------------------------------------------------
 
     /// <summary>
-    /// 起動時に抽選・記録された補助漢字（非部首部分）を描画します。
+    /// 以前作成された合成漢字の親オブジェクト（ホルダー）を全て削除します。
     /// </summary>
-    private void DisplayExtraKanjis(string currentKanji, int count)
+    private void ClearSynthesizedHolders()
     {
-        var q = questions[currentIndex];
-
-        // ★★★ 修正: 抽選ロジックを削除し、記録されたリストを直接使用する ★★★
-        List<string> kanjiNamesToDraw = q.extraKanjiNames;
-
-        // 2. 描画
-        if (kanjiNamesToDraw.Count == 0)
+        // ShowQuestion内のループで作成した "OptionHolder_" を検索して削除
+        List<Transform> holdersToRemove = new List<Transform>();
+        foreach (Transform child in transform)
         {
-            Debug.LogWarning("[FKQuizManager] 補助漢字として表示できる別の漢字がありませんでした。");
-            return;
+            // 名前が "OptionHolder_" で始まるオブジェクトを検索
+            if (child.name.StartsWith("OptionHolder_"))
+            {
+                holdersToRemove.Add(child);
+            }
         }
 
-        // 3. 必要な数だけループして描画
-        for (int i = 0; i < kanjiNamesToDraw.Count; i++)
+        foreach (Transform holder in holdersToRemove)
         {
-            string extraKanji = kanjiNamesToDraw[i];
-
-            // 3.1 漢字の「部首ではない部分」のストロークパスをロード
-            // NOTE: strokeGenerator.LoadSingleKanjiNonRadicalStrokes(string kanji) の実装が必要です。
-            List<string> nonRadicalStrokes = strokeGenerator.LoadSingleKanjiNonRadicalStrokes(extraKanji);
-
-            // 3.2 ストロークの点群を生成 (共通メソッドを利用)
-            List<List<Vector3>> kanjiPoints = strokeGenerator.GenerateStrokePoints(nonRadicalStrokes, true);
-
-            // 3.3 描画位置を計算（選択肢とは異なる座標）
-            float xOffset = 8.0f;
-            float baseOffsetY = OPTION_Y_OFFSET;
-            Vector3 displayOffset = new Vector3(xOffset, baseOffsetY * i, 0);
-
-            // 3.4 描画（共通メソッドを利用）
-            strokeGenerator.DrawFinalStrokes(kanjiPoints, $"ExtraKanji_{extraKanji}_{i}", displayOffset, Color.blue);
+            // 即座に破棄（次の描画処理前に確実にクリアするため）
+            DestroyImmediate(holder.gameObject); 
         }
     }
-
+    
     public int GetCurrentOptionCount()
     {
-        if (currentIndex >= 0 && currentIndex < questions.Count)
-        {
-            var question = questions[currentIndex];
-            if (question.options != null)
-                return question.options.Count;
-        }
-        return 2;
+        // 選択肢の描画に q.options を使わなくなったため、OPTION_COUNT を返します
+        return OPTION_COUNT;
     }
 
     public void OnAnswerSelected(int index)
