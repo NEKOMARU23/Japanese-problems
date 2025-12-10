@@ -242,7 +242,7 @@ public class FKStrokeImageGenerator : MonoBehaviour
             }
             else
             {
-               // Debug.LogError($"[SVG Loader] 部首データの抽出に失敗しました: {Path.GetFileName(unifiedPath)}");
+                // Debug.LogError($"[SVG Loader] 部首データの抽出に失敗しました: {Path.GetFileName(unifiedPath)}");
             }
 
         }
@@ -336,17 +336,17 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// <summary>
     /// 筆順を表す丸数字(①など)のラベルを生成します。
     /// </summary>
-    public void CreateOptionLabel(int number, Vector3 position)
+    public void CreateOptionLabel(int number, Vector3 position, Transform parent)
     {
         // ... (実装は変更なし) ...
         GameObject labelObj = new GameObject($"OptionLabel_{number}");
-        labelObj.transform.SetParent(transform, false);
+        labelObj.transform.SetParent(parent, false);
         labelObj.transform.localPosition = position;
 
         var text = labelObj.AddComponent<TextMesh>();
         text.text = GetCircledNumber(number);
         text.fontSize = 100;
-        text.characterSize = 0.15f;
+        text.characterSize = 0.2f;
         text.color = Color.black;
         text.anchor = TextAnchor.MiddleLeft;
     }
@@ -365,24 +365,32 @@ public class FKStrokeImageGenerator : MonoBehaviour
     /// <summary>
     /// 抽出されたストロークデータをLineRendererを使用して描画します。
     /// </summary>
-    public void DrawFinalStrokes(List<List<Vector3>> strokes, string prefix, Vector3 offset, Color color)
+    /// <summary>
+    /// 抽出されたストロークデータをLineRendererを使用して描画します。
+    /// </summary>
+    // ★引数に Transform parent を追加しました
+    public void DrawFinalStrokes(List<List<Vector3>> strokes, string prefix, Vector3 offset, Color color, Transform parent)
     {
-        // ... (実装は変更なし) ...
         if (strokes == null || strokes.Count == 0) return;
 
-        // 親オブジェクトを作成してまとめる
-        GameObject parent = new GameObject($"{prefix}_FinalStroke");
-        parent.transform.SetParent(transform, false);
+        // 1. 親オブジェクトを作成 (変数名を synthesizedKanjiRoot に統一)
+        GameObject synthesizedKanjiRoot = new GameObject($"{prefix}_FinalStroke");
+
+        // 2. 引数で受け取った parent を親に設定
+        synthesizedKanjiRoot.transform.SetParent(parent, false);
 
         // 表示位置の微調整 (SVG座標系との合わせ込み)
         float xAdjustment = 2.0f;
         float yAdjustment = 0.5f;
-        parent.transform.localPosition = offset + new Vector3(xAdjustment, yAdjustment, 0);
+
+        // ローカル座標を設定
+        synthesizedKanjiRoot.transform.localPosition = new Vector3(xAdjustment, yAdjustment, 0);
 
         for (int j = 0; j < strokes.Count; j++)
         {
             GameObject strokeObj = new GameObject($"{prefix}Stroke{j + 1}");
-            strokeObj.transform.SetParent(parent.transform, false);
+            // 3. 作成した synthesizedKanjiRoot を親に設定
+            strokeObj.transform.SetParent(synthesizedKanjiRoot.transform, false);
 
             var lr = Instantiate(lineRendererPrefab, strokeObj.transform);
             var points = strokes[j];
@@ -399,13 +407,12 @@ public class FKStrokeImageGenerator : MonoBehaviour
             lr.startColor = color;
             lr.endColor = color;
 
-            // マテリアル割り当て（メモリリーク防止のため共有マテリアルを使用）
+            // マテリアル割り当て
             lr.material = sharedMaterial;
         }
     }
 
 
-    
 
     #endregion
 

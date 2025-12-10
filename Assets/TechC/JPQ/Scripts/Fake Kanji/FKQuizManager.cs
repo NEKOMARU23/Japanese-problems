@@ -12,7 +12,8 @@ public class FKQuizManager : MonoBehaviour
     private const int MAX_QUESTIONS = 5;
     private const string SCENE_SCORING = "Scoring Screen";
     private const int OPTION_COUNT = 3;
-    private const float OPTION_Y_OFFSET = -3.0f;
+    private const float OPTION_X_OFFSET = 10.0f;
+    private const float OPTION_Y_OFFSET = -4f;
     private const int CORRECT_SCORE = 10;
     private const int WRONG_SCORE = 0;
     private const string KANJI_DATA_RESOURCE_NAME = "non_kyouiku_joyo_kanji";
@@ -153,11 +154,11 @@ public class FKQuizManager : MonoBehaviour
             string extraKanji = q.extraKanjiNames[i];
 
             // 描画位置を計算（従来の選択肢の位置を使用）
-            Vector3 offset = new Vector3(0, OPTION_Y_OFFSET * i, 0);
+            Vector3 offset = new Vector3(OPTION_X_OFFSET * i, OPTION_Y_OFFSET, 0);
 
             // 1. 位置決め用の親オブジェクト（ホルダー）を作成
             GameObject holder = new GameObject($"OptionHolder_{i}");
-            holder.transform.SetParent(this.transform, false);
+            holder.transform.SetParent(strokeGenerator.transform, false);
             holder.transform.localPosition = offset;
 
             // 2. FKSynthesizerを使って合成漢字を描画し、ラベルも内部で描画させる
